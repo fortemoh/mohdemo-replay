@@ -66,7 +66,7 @@ def ranked(names) -> list:
 
 
 def query(demos: dict, chosen: dict) -> dict:
-    listed, kills = [], []  # the kills of those listed, whoever made them
+    listed, fraggers, victims = [], [], []
     by_frag = any(chosen.get(key) for key in ("killer", "victim", "weapon", "from", "level", "great"))
     for path, demo in demos.items():
         text = " ".join([path, *demo["levels"], *(kill["killer"] for kill in demo["kills"])])
@@ -77,15 +77,15 @@ def query(demos: dict, chosen: dict) -> dict:
                 or demo["duration"] < 300_000 and not ("short" in chosen and frags)
                 or by_frag and not frags):
             continue
-        kills += demo["kills"]
+        fraggers += [kill["killer"] for kill in kept(demo, chosen | {"killer": []})]
+        victims += [kill["victim"] for kill in kept(demo, chosen | {"victim": []})]
         found = [kill["killer"] for kill in frags
                  if by_frag or any(has(kill["killer"], word) for search in searches for word in search.split())]
         listed.append({"path": path, "server": "a server", "frags": len(frags), "players": ranked(found),
                        "length": sum(clip["end"] - clip["start"] for clip in clips(demo, chosen)),
                        **{key: demo[key] for key in ("date", "duration", "recorder", "levels", "rules")}})
-    return {"demos": listed, "fraggers": ranked(kill["killer"] for kill in kills),
-            "victims": ranked(kill["victim"] for kill in kills),
-            "recorders": ranked(demo["recorder"] for demo in listed)}
+    return {"demos": listed, "fraggers": ranked(fraggers), "victims": ranked(victims),
+            "recorders": ranked(demo["recorder"] for demo in demos.values())}
 
 
 def tell(answer: dict) -> None:

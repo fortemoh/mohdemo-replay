@@ -42,7 +42,7 @@ class FilterBar(QWidget):
                                         "any one character")
         self.search.textChanged.connect(lambda: later())
         self.recorder = NamesField("Demos recorded by players whose names have one of these, separated by commas",
-                                   "The recorders of the demos listed, those of the most first")
+                                   "The recorders, those of the most demos first")
         menu_tip = "The players of the demos listed, those with the most frags first"
         self.killer = NamesField("Frags by players whose names have one of these, separated by commas, while they're "
                                  "shown", menu_tip)

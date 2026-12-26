@@ -54,7 +54,7 @@ class RecordDialog(QDialog):
         buttons.addButton(on_click(QPushButton("Play live"), self._accept_live,
                                    "Plays the video in the game, as it would be recorded, without recording it"),
                           QDialogButtonBox.ButtonRole.ActionRole)
-        buttons.addButton("Record", QDialogButtonBox.ButtonRole.AcceptRole).setDefault(True)
+        record = buttons.addButton("Record", QDialogButtonBox.ButtonRole.AcceptRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
 
@@ -67,6 +67,7 @@ class RecordDialog(QDialog):
         box.addLayout(video)
         box.addSpacing(12)
         box.addWidget(buttons)
+        record.setDefault(True)
 
     def _what(self, offer: Offer) -> QWidget:
         """The choices that have something to record, the last one made chosen again."""
