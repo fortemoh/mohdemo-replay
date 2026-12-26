@@ -27,7 +27,8 @@ def main() -> int:
     app.setQuitOnLastWindowClosed(False)  # the window hides while the game ends
     os.makedirs(os.path.dirname(config_path("lock")), exist_ok=True)
     lock = QLockFile(config_path("lock"))
-    if not lock.tryLock():
+    lock.setStaleLockTime(0)  # it's another's as long as that one runs
+    if not lock.tryLock(0):
         QMessageBox.information(None, "MoH Demo Replay", "It's already open.")
         return 1
 

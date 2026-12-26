@@ -97,7 +97,6 @@ class Game(QObject):
         self._terminated = False
         self._home = tempfile.mkdtemp(prefix="mohreplay-")
         self._main = os.path.join(self._home, "main")
-        self._make_home()
         self._poller = QTimer(self, interval=self.POLL, timeout=self._poll)
         self._quitter = QTimer(self, interval=self.QUIT_WAIT, timeout=self._insist)
         self._process = QProcess(self)
@@ -110,17 +109,15 @@ class Game(QObject):
         self._process.setWorkingDirectory(os.path.dirname(exe))
         self._process.finished.connect(self._finished)
         self._process.errorOccurred.connect(self._process_error)
-        forced = {"fs_basepath": files, "fs_homepath": self._home, "com_pipefile": PIPE} | cvars
-        self._forced = {name.lower() for name in forced}
-        self._arguments = [word for name, value in forced.items() for word in ("+set", name, value)]
-        self._exe = exe
+        self._exe, self._files = exe, files
+        self._make_home()
 
     @property
     def stopping(self) -> bool:
         return self._why is not None
 
     def start(self) -> None:
-        self._process.start(self._exe, [*self._arguments, "+exec", "replay.cfg"])
+        self._process.start(self._exe, ["+set", "fs_basepath", self._files, "+set", "fs_homepath", self._home])
         self._poller.start()
 
     def play(self, demo: str, clips: list[str], video: str = "", whole: bool = False) -> None:
@@ -168,13 +165,21 @@ class Game(QObject):
             self._process.terminate()
 
     def _make_home(self) -> None:
+        """With autoexec.cfg for the settings forced and the keys: the game runs it after
+        the settings kept, and its command line only takes so many."""
         os.makedirs(os.path.join(self._main, "configs"))
         os.mkdir(os.path.join(self._main, "demos"))
         if self._videos:
             os.symlink(self._videos, os.path.join(self._main, "videos"))
         if os.path.isfile(config_path("omconfig.cfg")):
             shutil.copyfile(config_path("omconfig.cfg"), os.path.join(self._main, CONFIG))
-        with open(os.path.join(self._main, "replay.cfg"), "w", encoding="ascii") as file:
+        own = os.path.join(self._files, "main", "autoexec.cfg")
+        if os.path.isfile(own):
+            shutil.copyfile(own, os.path.join(self._main, "autoexec.cfg"))
+        with open(os.path.join(self._main, "autoexec.cfg"), "a", encoding="utf-8") as file:
+            file.write("\n")
+            for name, value in (self.cvars | {"com_pipefile": PIPE}).items():
+                file.write(f'set {name} "{value.replace('"', "")}"\n')
             file.writelines(f'bind {key} "{command}"\n' for key, command in BINDS.items())
 
     def _clip_list(self, clips: list[str], whole: bool) -> str:
@@ -255,10 +260,12 @@ class Game(QObject):
     def _keep_config(self) -> None:
         """The settings changed in the game, for the next one. Not those forced here, nor
         the keys, as they're set each time; and never in the game's own folder."""
+        forced = {name.lower() for name in (*self.cvars, "com_pipefile")}
+
         def kept(line: str) -> bool:
             words = line.lower().split(None, 2)
             return not (len(words) > 1 and (words[0] == "bind" and words[1].upper() in BINDS
-                                            or words[0] in ("set", "seta") and words[1] in self._forced))
+                                            or words[0] in ("set", "seta") and words[1] in forced))
         try:
             with open(os.path.join(self._main, CONFIG), encoding="latin-1", newline="") as file:
                 text = "".join(line for line in file if kept(line))

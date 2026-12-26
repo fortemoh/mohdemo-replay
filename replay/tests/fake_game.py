@@ -23,9 +23,17 @@ STEP = 500  # msec of a demo played at a time
 
 class Game:
     def __init__(self, arguments: list[str]):
-        self.cvars = {name.lower(): value for sets, name, value in
-                      zip(arguments, arguments[1:], arguments[2:]) if sets == "+set"}
+        self.cvars = {name: value for sets, name, value in zip(arguments, arguments[1:], arguments[2:]) if sets == "+set"}
         self.main = os.path.join(self.cvars["fs_homepath"], "main")
+        self.binds = []
+        with open(os.path.join(self.main, "autoexec.cfg"), encoding="latin-1") as file:
+            for line in file:
+                command, _, rest = line.strip().partition(" ")
+                if command == "set":
+                    name, _, value = rest.partition(" ")
+                    self.cvars[name.lower()] = value.strip('"')
+                elif command == "bind":
+                    self.binds.append(line)
         self.mode = os.environ.get("FAKE_GAME", "")
         self.demo = {}
         self.clips, self.whole = None, False
@@ -169,9 +177,8 @@ class Game:
         """As the game does: all its settings, and the keys."""
         with open(os.path.join(self.main, "configs", "omconfig.cfg"), "a", encoding="latin-1") as file:
             file.write('seta sensitivity "3"\n')
-            file.writelines(f'seta {name} "{value}"\n' for name, value in self.cvars.items())
-            with open(os.path.join(self.main, "replay.cfg"), encoding="ascii") as binds:
-                file.write('bind F5 "screenshot"\n' + binds.read())
+            file.writelines(f'seta {name} "{value}"\n' for name, value in self.cvars.items() if "fs_" not in name)
+            file.writelines(['bind F5 "screenshot"\n', *self.binds])
 
 
 def main() -> None:

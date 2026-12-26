@@ -103,6 +103,15 @@ class GameTest(Case):
         self.assertEqual([len(files) for _, _, files in os.walk(self.settings.game)], [0, 0])
         self.assertFalse(os.path.exists(home))
 
+    def test_the_users_autoexec_runs_first(self):
+        with open(self.path("files", "main", "autoexec.cfg"), "wb") as file:
+            file.write(b'set name "\xe9"\nset cg_fov 100')
+        game = self.start()
+        with open(os.path.join(game._main, "autoexec.cfg"), "rb") as file:
+            lines = file.read().splitlines()
+        self.assertEqual(lines[:3], [b'set name "\xe9"', b"set cg_fov 100", b'set cg_fov "80"'])
+        self.assertIn(b'bind PAUSE "demopause"', lines)
+
     def test_look(self):
         cvars = look_cvars(Look(recorder_camera="behind", followed_camera="eyes", viewmodel=False, axis_skin="german_x",
                                 censor_words="one, two"), True)
