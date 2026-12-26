@@ -154,6 +154,11 @@ float S_Omaha_HfDuckMaxCutDb(void);
 float S_Omaha_HfDuckSidechainDb(void);
 float S_Omaha_HfDuckThreshDb(void);
 
+/* Replay: held, the device plays silence and the sounds wait, but for what the game mixes itself. */
+void S_Omaha_HoldMix(qboolean hold);
+void S_Omaha_MixFormat(int *rate, int *channels); /* 0 without a mixer */
+void S_Omaha_Mix(float *samples, int frames);
+
 
 #ifdef __cplusplus
 }

@@ -47,6 +47,7 @@ source tree, or write to the Free Software Foundation, Inc.,
 #include <atomic>
 #include <deque>
 #include <new>
+#include <thread>
 #include <stdint.h>
 #include <vector>
 
@@ -4033,4 +4034,35 @@ extern "C" float S_Omaha_HfDuckSidechainDb(void)
 extern "C" float S_Omaha_HfDuckThreshDb(void)
 {
 	return s_hf_duck_thresh ? s_hf_duck_thresh->value : OM_HF_DUCK_THRESH_DEFAULT;
+}
+
+/* Replay: game thread. Holds s_mixGate, which the device callback answers with silence. */
+static qboolean s_mixHeld;
+
+extern "C" void S_Omaha_HoldMix(qboolean hold)
+{
+	if (hold == s_mixHeld) {
+		return;
+	}
+	s_mixHeld = hold;
+	if (!hold) {
+		s_mixGate.clear(std::memory_order_release);
+		return;
+	}
+	while (s_mixGate.test_and_set(std::memory_order_acquire)) {
+		std::this_thread::yield(); /* the callback is mixing */
+	}
+}
+
+extern "C" void S_Omaha_MixFormat(int *rate, int *channels)
+{
+	*rate     = g_sndRenderer ? s_sampleRate : 0;
+	*channels = s_outCh;
+}
+
+/* While held. */
+extern "C" void S_Omaha_Mix(float *samples, int frames)
+{
+	Om_MixGated(samples, frames, s_outCh);
+	Om_Reclaim();
 }
