@@ -1273,14 +1273,22 @@ void UI_Update(void)
         }
 
         if (hud_health) {
-            hud_health->ForceShow();
+            // Replay: not the health a demo doesn't have
+            if (CL_HudPlayerState()->stats[STAT_INFOCLIENT_HEALTH] == DEMO_NO_HEALTH) {
+                hud_health->ForceHide();
+            } else {
+                hud_health->ForceShow();
+            }
         }
 
         //
         // show the ammo hud
         //
         str ammo = "hud_ammo_";
-        ammo += CL_ConfigString(CS_WEAPONS + cl.snap.ps.activeItems[ITEM_WEAPON]);
+        // Replay: a demo only has the ammo of its recorder
+        if (CL_HudPlayerState() == &cl.snap.ps || CL_HudPlayerState()->stats[STAT_INFOCLIENT] == clc.clientNum) {
+            ammo += CL_ConfigString(CS_WEAPONS + cl.snap.ps.activeItems[ITEM_WEAPON]);
+        }
 
         if (!hud_ammo || hud_ammo->m_name.icmp(ammo)) {
             Menu *ammoMenu = menuManager.FindMenu(ammo);

@@ -171,6 +171,13 @@ const playerState_t *CL_FollowEyesPlayerState( void ) {
 	return cge->CG_FollowEyesPlayerState();
 }
 
+// Replay: the playerstate the HUD is of: in a demo, of the player shown, who isn't always the recorder
+const playerState_t *CL_HudPlayerState( void ) {
+	const playerState_t *shown = clc.demoplaying ? CL_FollowEyesPlayerState() : NULL;
+
+	return shown ? shown : &cl.snap.ps;
+}
+
 /*
 ====================
 CL_SetTime

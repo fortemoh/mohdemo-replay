@@ -354,8 +354,7 @@ static void CG_ServerCommand(qboolean modelOnly)
         return;
     }
 
-    // Replay: what was told and played in the time jumped over
-    if (cg.demoJumped && (strstr(cmd, "print") || !strcmp(cmd, "stufftext"))) {
+    if (CG_DemoHides(cmd)) { // Replay:
         return;
     }
 

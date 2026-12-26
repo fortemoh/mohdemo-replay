@@ -251,10 +251,18 @@ static const compWeapon_t *Comp_Weapon(const char *name)
     return NULL;
 }
 
+// Replay: whose HUD it is: in a demo, that of the player shown
+static int Comp_Self(void)
+{
+    const playerState_t *ps = CL_HudPlayerState();
+
+    return ps == &cl.snap.ps ? ps->clientNum : ps->stats[STAT_INFOCLIENT];
+}
+
 // the name of the weapon in hand ("": none, the server's -1)
 static const char *Comp_HandWeapon(void)
 {
-    const int w = cl.snap.ps.activeItems[ITEM_WEAPON];
+    const int w = CL_HudPlayerState()->activeItems[ITEM_WEAPON];
 
     return w >= 0 && w < MAX_WEAPONS ? CL_ConfigString(CS_WEAPONS + w) : "";
 }
@@ -569,8 +577,8 @@ static qboolean Comp_AddKill(const char *text, qboolean ourVictim)
     k->pic  = axis ? pic->axis : pic->allies;
     Comp_KillIconSize(pic, axis, &k->picW, &k->picH);
     // (a suicide is the player's death)
-    k->myDeath = client == cl.snap.ps.clientNum;
-    k->myKill  = !k->myDeath && k->killer[0] && Comp_FindName(k->killer) == cl.snap.ps.clientNum;
+    k->myDeath = client == Comp_Self();
+    k->myKill  = !k->myDeath && k->killer[0] && Comp_FindName(k->killer) == Comp_Self();
     if (client >= 0) {
         comp.dead[client] = qtrue;
     }
@@ -894,7 +902,7 @@ static void Comp_Roster(int gametype)
 // hand or picked up), the grenades, the grenade's charge
 static void Comp_Weapons(const char *inHand)
 {
-    const playerState_t *ps       = &cl.snap.ps;
+    const playerState_t *ps       = CL_HudPlayerState();
     const int            owned    = ps->stats[STAT_WEAPONS] & 0x3F;
     const int            equipped = ps->stats[STAT_EQUIPPED_WEAPON] & 0x3F;
     const compWeapon_t  *w        = Comp_Weapon(inHand);
@@ -1231,7 +1239,7 @@ typedef struct {
 
 static compMates_t Comp_Mates(void)
 {
-    const playerState_t *ps = &cl.snap.ps;
+    const playerState_t *ps = CL_HudPlayerState();
 
     return {(ps->pm_flags & PMF_SPECTATING) ? ps->stats[STAT_INFOCLIENT] : -1, com_target_game->integer < TG_MOHTA ? 250 : 2000};
 }
@@ -1329,7 +1337,7 @@ static bool Comp_NeedleSeen(const compMates_t& m)
 
 void UI_CompHud_Frame(void)
 {
-    const playerState_t *ps       = &cl.snap.ps;
+    const playerState_t *ps       = CL_HudPlayerState();
     const int            gametype = Comp_Gametype();
     const qboolean       teams    = gametype >= GT_TEAM;
     const qboolean       rounds   = gametype == GT_TEAM_ROUNDS || gametype == GT_OBJECTIVE;
@@ -1684,7 +1692,8 @@ void UI_CompHud_Frame(void)
             rounds && Comp_Int("cg_hud_alive") && !Comp_Int(Comp_AliveCount()) && !classic
                 && uid.vidWidth / UI_DesignScale(1920.0f, 1080.0f) < 2 * (382.0f + 445.0f)
         );
-        flag("ui_hud_health_on", watch && Comp_Int("cg_hud_health"));
+        flag("ui_hud_health_on", watch && Comp_Int("cg_hud_health")
+             && (!following || ps->stats[STAT_INFOCLIENT_HEALTH] != DEMO_NO_HEALTH)); // Replay:
         flag("ui_hud_badge_on", watch && Comp_Int("cg_hud_badge"));
         flag("ui_hud_ammo_on", strip && ammo && Comp_Int("cg_hud_ammo"));
         flag("ui_hud_clip_on", !total);
@@ -2586,7 +2595,7 @@ public:
     bool DrawKeyed(void) override { return true; }
     int  DrawKey(void) override
     {
-        const playerState_t *ps   = &cl.snap.ps;
+        const playerState_t *ps   = CL_HudPlayerState();
         const int            v[7] = {comp.frags, comp.smokes, comp.nation, ps->stats[STAT_WEAPONS], ps->stats[STAT_EQUIPPED_WEAPON],
                                      Comp_Int("cg_hud_grenades"), comp_accentStamp};
         const char          *hand = Comp_HandWeapon();
@@ -2649,7 +2658,7 @@ void UIHudWeapons::Item(float right, float *bottom, const char **pics, const int
 void UIHudWeapons::Draw(void)
 {
     static const int     slots[6] = {WEAPON_CLASS_PISTOL, WEAPON_CLASS_RIFLE, WEAPON_CLASS_SMG, WEAPON_CLASS_MG, WEAPON_CLASS_GRENADE, WEAPON_CLASS_HEAVY};
-    const playerState_t *ps       = &cl.snap.ps;
+    const playerState_t *ps       = CL_HudPlayerState();
     const int            owned    = ps->stats[STAT_WEAPONS] & 0x3F, equipped = ps->stats[STAT_EQUIPPED_WEAPON] & 0x3F;
     const float          s        = m_vVirtualScale[0];
     const float          right    = m_frame.size.width / s - 18.0f;
@@ -3698,7 +3707,7 @@ upload ~1 ms of this thread each time.)
 */
 static qboolean RM_StoreyZ(const vec3_t eye, float *z)
 {
-    const playerState_t *ps     = &cl.snap.ps;
+    const playerState_t *ps     = CL_HudPlayerState();
     const int            follow = ps->stats[STAT_INFOCLIENT];
 
     if (!(ps->pm_flags & PMF_SPECTATING)) {

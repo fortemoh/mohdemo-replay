@@ -2070,7 +2070,7 @@ void CG_ParseCGMessage_ver_6()
         case CGM6_NOTIFY_HIT:
         case CGM6_NOTIFY_KILL:
             // Changed: the hitmarker's X and sound in place of the dings when it's on (Project: Omaha's)
-            if (cg.snap && !CG_Hitmarker_Hit()) {
+            if (cg.snap && !CG_DemoShowsOther() && !CG_Hitmarker_Hit()) { // Replay: the recorder's hits
                 int iOldEnt;
 
                 iOldEnt = current_entity_number;

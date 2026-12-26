@@ -133,6 +133,17 @@ static void CG_DemoMakePlayerState(playerState_t *ps, const entityState_t *pl, i
     ps->pm_flags &= PMF_NO_HUD | PMF_NO_WEAPONBAR;
     ps->fov                           = cg_fov->value;
     ps->stats[STAT_INFOCLIENT_HEALTH] = pl->eFlags & EF_DEAD ? 0 : DEMO_NO_HEALTH;
+    ps->stats[STAT_WEAPONS]           = 0;
+    ps->stats[STAT_EQUIPPED_WEAPON]   = 0;
+    ps->stats[STAT_AMMO]              = 0;
+    ps->stats[STAT_MAXAMMO]           = 0;
+    ps->stats[STAT_CLIPAMMO]          = 0;
+    ps->stats[STAT_MAXCLIPAMMO]       = 0;
+    ps->stats[STAT_DAMAGEDIR]         = 0;
+    ps->stats[STAT_ATTACKERCLIENT]    = -1;
+    ps->activeItems[1]                = -1;
+    memset(ps->ammo_name_index, 0, sizeof(ps->ammo_name_index));
+    memset(ps->ammo_amount, 0, sizeof(ps->ammo_amount));
     VectorClear(ps->damage_angles);
     VectorSet4(ps->blend, 0, 0, 0, 0);
 
@@ -189,16 +200,14 @@ void CG_DemoView_Snapshot(snapshot_t *snap)
         return;
     }
 
-    ps->clientNum                   = ENTITYNUM_NONE;
-    ps->fov                         = cg_fov->value;
-    ps->fLeanAngle                  = AngleNormalize180(pl->bone_angles[PELVIS_TAG][ROLL]) / 0.8f;
-    ps->activeItems[1]              = -1;
-    ps->stats[STAT_EQUIPPED_WEAPON] = 0;
-    ps->stats[STAT_INZOOM]          = 0;
-    ps->stats[STAT_CROSSHAIR]       = 0;
-    ps->stats[STAT_DAMAGEDIR]       = 0;
-    ps->stats[STAT_HEALTH]          = ps->stats[STAT_INFOCLIENT_HEALTH];
-    ps->stats[STAT_MAXHEALTH]       = 100;
+    ps->clientNum              = ENTITYNUM_NONE;
+    ps->fov                    = cg_fov->value;
+    ps->fLeanAngle             = AngleNormalize180(pl->bone_angles[PELVIS_TAG][ROLL]) / 0.8f;
+    ps->stats[STAT_INZOOM]     = 0;
+    ps->stats[STAT_CROSSHAIR]  = 0;
+    ps->stats[STAT_DAMAGEDIR]  = 0;
+    ps->stats[STAT_HEALTH]     = Q_max(0, ps->stats[STAT_INFOCLIENT_HEALTH]);
+    ps->stats[STAT_MAXHEALTH]  = 100;
     VectorSet4(ps->blend, 0, 0, 0, 0);
 }
 
@@ -241,4 +250,128 @@ void CG_DemoView_Camera(void)
 
     VectorCopy(trace.endpos, cg.camera_origin);
     cg.camera_angles[PITCH] += BEHIND_PITCH * trace.fraction;
+}
+
+/*
+===============
+CG_DemoShowsOther
+
+Whether a demo shows someone the recorder isn't, whom the server didn't tell what it told them
+===============
+*/
+qboolean CG_DemoShowsOther(void)
+{
+    const playerState_t *shown = cg.demoPlayback ? CG_FollowEyes_PlayerState() : NULL;
+
+    return shown && shown->stats[STAT_INFOCLIENT] != cg.clientNum;
+}
+
+/*
+===============
+CG_DemoHidesPrint
+
+Whether a demo doesn't show a message: chat, what the recorder picked up (in yellow), players coming and going,
+and what the server told of the bombs or the recorder alone. The kills are shown
+===============
+*/
+static qboolean CG_DemoHidesPrint(const char *text)
+{
+    // how they end, as English, French and German servers tell them
+    static const char *const ends[] = {
+        " has entered the battle",
+        " has left the battle",
+        " has joined the Allies",
+        " has joined the Axis",
+        " is preparing for deployment",
+        "Will switch to new weapon next time you respawn",
+        "A Bomb has been planted!",
+        "A Bomb has been defused!",
+        "A bomb is still set!",
+        "La bombe est en place.",
+        "La bombe vient d'\xeatre d\xe9samorc\xe9" "e.",
+        "Bombe wurde platziert.",
+    };
+    size_t len, endLen;
+    int    i;
+
+    if (text[0] == HUD_MESSAGE_YELLOW[0] || text[0] == HUD_MESSAGE_CHAT_WHITE[0]) {
+        return qtrue;
+    }
+    if (text[0] != HUD_MESSAGE_WHITE[0]) {
+        return qfalse;
+    }
+    text++;
+
+    // the recorder's, not seen from their eyes
+    if (CG_FollowEyes_PlayerState() && !strncmp(text, "You killed ", 11)) {
+        return qtrue;
+    }
+
+    len = strlen(text);
+    if (len && text[len - 1] == '\n') {
+        len--;
+    }
+    for (i = 0; i < (int)ARRAY_LEN(ends); i++) {
+        endLen = strlen(ends[i]);
+        if (len >= endLen && !strncmp(text + len - endLen, ends[i], endLen)) {
+            return qtrue;
+        }
+    }
+    return qfalse;
+}
+
+/*
+===============
+CG_DemoHides
+
+Whether a demo doesn't run a command of the server: a message it hides, one of the time jumped over, or, of
+those run as the recorder's own, any but sounds and music (menus, settings)
+===============
+*/
+qboolean CG_DemoHides(const char *cmd)
+{
+    const qboolean stuffed = !strcmp(cmd, "stufftext");
+
+    if (!cg.demoPlayback) {
+        return qfalse;
+    }
+    if (cg.demoJumped && (stuffed || strstr(cmd, "print"))) {
+        return qtrue;
+    }
+    if (stuffed) {
+        const char *text = cgi.Argv(1);
+
+        return Q_stricmpn(text, "tm", 2) && Q_stricmpn(text, "play", 4) && Q_stricmpn(text, "stopmp3", 7);
+    }
+    return !strcmp(cmd, "print") && CG_DemoHidesPrint(cgi.Argv(1));
+}
+
+/*
+===============
+CG_DemoHidesHudText
+
+Whether a demo doesn't show a text a server put on the screen: its welcome or address, also while it's typed out
+letter by letter
+===============
+*/
+qboolean CG_DemoHidesHudText(const char *text)
+{
+    static const char *const words[] = {"welcome", "www.", "visit"};
+    size_t                   len;
+    int                      i;
+
+    if (!cg.demoPlayback) {
+        return qfalse;
+    }
+
+    while (*text == ' ') {
+        text++;
+    }
+    len = strlen(text);
+    for (i = 0; i < (int)ARRAY_LEN(words); i++) {
+        if (Q_stristr(text, words[i]) || (len && len < strlen(words[i]) && !Q_stricmpn(text, words[i], len))) {
+            return qtrue;
+        }
+    }
+    return qfalse;
 }

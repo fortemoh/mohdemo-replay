@@ -1377,7 +1377,7 @@ void UIFakkLabel::Draw(void)
     if (m_stat_alpha != -1) {
         float frac;
 
-        frac = (cl.snap.ps.stats[m_stat_alpha] + 1) / 100.0;
+        frac = (CL_HudPlayerState()->stats[m_stat_alpha] + 1) / 100.0;
         frac = Q_clamp_float(frac, 0, 1);
 
         m_alpha = frac;
@@ -1397,7 +1397,7 @@ void UIFakkLabel::Draw(void)
                 getClientFrame(),
                 m_iFontAlignmentHorizontal,
                 m_iFontAlignmentVertical,
-                Sys_LV_CL_ConvertString(va("%s", CL_ConfigString(cl.snap.ps.stats[m_stat_configstring]))),
+                Sys_LV_CL_ConvertString(va("%s", CL_ConfigString(CL_HudPlayerState()->stats[m_stat_configstring]))),
                 UBlack,
                 getVirtualScale()
             );
@@ -1406,7 +1406,7 @@ void UIFakkLabel::Draw(void)
                 getClientFrame(),
                 m_iFontAlignmentHorizontal,
                 m_iFontAlignmentVertical,
-                Sys_LV_CL_ConvertString(va("%s", CL_ConfigString(cl.snap.ps.stats[m_stat_configstring]))),
+                Sys_LV_CL_ConvertString(va("%s", CL_ConfigString(CL_HudPlayerState()->stats[m_stat_configstring]))),
                 getVirtualScale()
             );
         }
@@ -1414,7 +1414,7 @@ void UIFakkLabel::Draw(void)
     }
 
     if (m_stat != -1) {
-        int delta = cl.snap.ps.stats[m_stat];
+        int delta = CL_HudPlayerState()->stats[m_stat];
 
         if (m_statbar_or == L_STATBAR_NONE) {
             m_font->setColor(m_foreground_color);
@@ -1446,10 +1446,10 @@ void UIFakkLabel::Draw(void)
             if (m_maxstat < 0) {
                 stat = m_statbar_max;
             } else {
-                stat = cl.snap.ps.stats[m_maxstat];
+                stat = CL_HudPlayerState()->stats[m_maxstat];
             }
 
-            delta = stat - cl.snap.ps.stats[m_stat];
+            delta = stat - CL_HudPlayerState()->stats[m_stat];
 
             if (delta & 1) {
                 if (m_statbar_or == L_STATBAR_VERTICAL_STAGGER_EVEN) {
@@ -1473,7 +1473,7 @@ void UIFakkLabel::Draw(void)
         float frac;
 
         if (m_maxstat >= 0) {
-            frac = (float)delta / (float)cl.snap.ps.stats[m_maxstat];
+            frac = (float)delta / (float)CL_HudPlayerState()->stats[m_maxstat];
         } else {
             frac = (float)delta / (float)(m_statbar_max - m_statbar_min);
         }
@@ -1493,7 +1493,7 @@ void UIFakkLabel::Draw(void)
             return;
         }
 
-        if (cl.snap.ps.activeItems[m_itemindex] < 0 || cl.snap.ps.activeItems[m_itemindex] >= MAX_WEAPONS) {
+        if (CL_HudPlayerState()->activeItems[m_itemindex] < 0 || CL_HudPlayerState()->activeItems[m_itemindex] >= MAX_WEAPONS) {
             // Fixed in OPM
             //  Make sure to not overflow configstrings
             return;
@@ -1506,7 +1506,7 @@ void UIFakkLabel::Draw(void)
                 getClientFrame(),
                 m_iFontAlignmentHorizontal,
                 m_iFontAlignmentVertical,
-                Sys_LV_CL_ConvertString(va("%s", CL_ConfigString(CS_WEAPONS + cl.snap.ps.activeItems[m_itemindex]))),
+                Sys_LV_CL_ConvertString(va("%s", CL_ConfigString(CS_WEAPONS + CL_HudPlayerState()->activeItems[m_itemindex]))),
                 UBlack,
                 getVirtualScale()
             );
@@ -1515,7 +1515,7 @@ void UIFakkLabel::Draw(void)
                 getClientFrame(),
                 m_iFontAlignmentHorizontal,
                 m_iFontAlignmentVertical,
-                Sys_LV_CL_ConvertString(va("%s", CL_ConfigString(CS_WEAPONS + cl.snap.ps.activeItems[m_itemindex]))),
+                Sys_LV_CL_ConvertString(va("%s", CL_ConfigString(CS_WEAPONS + CL_HudPlayerState()->activeItems[m_itemindex]))),
                 getVirtualScale()
             );
         }

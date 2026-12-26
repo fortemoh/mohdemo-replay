@@ -322,7 +322,8 @@ void CG_HudDrawElements()
 
     for (i = 0; i < MAX_HUDDRAW_ELEMENTS; i++) {
         if ((!cgi.HudDrawElements[i].hShader && !cgi.HudDrawElements[i].string[0])
-            || !cgi.HudDrawElements[i].vColor[3] || (jail && i >= 101 && i <= 105)) {
+            || !cgi.HudDrawElements[i].vColor[3] || (jail && i >= 101 && i <= 105)
+            || CG_DemoHidesHudText(cgi.HudDrawElements[i].string)) { // Replay:
             // skip invisible elements
             continue;
         }
@@ -457,6 +458,9 @@ void CG_DrawPlayerEntInfo()
 
     cgi.R_SetColor(color);
     cgi.R_DrawString(cgs.media.hudDrawFont, (char *)pszName, fX, fY, -1, cgs.uiHiResScale);
+    if (cg.snap->ps.stats[STAT_INFOCLIENT_HEALTH] == DEMO_NO_HEALTH) {
+        return; // Replay:
+    }
     cgi.R_DrawString(
         cgs.media.hudDrawFont,
         va("%i", cg.snap->ps.stats[STAT_INFOCLIENT_HEALTH]),

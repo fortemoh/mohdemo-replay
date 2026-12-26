@@ -676,6 +676,7 @@ void CL_ShaderStateChanged( void );
 baseshader_t *CL_GetShaderPointer( int iShaderNum );
 // Added in Reloaded
 const playerState_t *CL_FollowEyesPlayerState( void );
+const playerState_t *CL_HudPlayerState( void ); // Replay:
 
 //
 // cl_ui.c

@@ -721,6 +721,9 @@ extern "C" {
     void           CG_DemoJump(void); // Replay: cg_demojump.c
     void           CG_DemoView_Snapshot(snapshot_t *snap); // Replay: cg_demoview.c
     void           CG_DemoView_Camera(void);
+    qboolean       CG_DemoShowsOther(void);
+    qboolean       CG_DemoHides(const char *cmd);
+    qboolean       CG_DemoHidesHudText(const char *text);
     void           CG_FollowEyes_Init(void);
     entityState_t *CG_FollowEyes_Player(snapshot_t *snap, int client, const vec3_t origin);
     qboolean       CG_FollowEyes_OnTurret(const entityState_t *pl);

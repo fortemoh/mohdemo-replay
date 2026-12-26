@@ -83,7 +83,7 @@ void CG_PlayerTeamIcon(refEntity_t *pModel, entityState_t *pPlayerState)
         }
     }
 
-    if (pPlayerState->number == cg.snap->ps.clientNum) {
+    if (pPlayerState->number == cg.snap->ps.clientNum || cg.demoPlayback) { // Replay: none in a demo
         return;
     }
 
