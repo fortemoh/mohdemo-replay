@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import time
 import unittest
 
 from replay.jobs import Clip, Frag, Job, Status
@@ -124,6 +125,7 @@ class RecorderTest(Case):
         job = self.job(Clip(self.demo("a", fails="load"), 0, 1000))
         self.record(job)
         self.assertEqual((job.status, job.error), (Status.FAILED, "a: Couldn't load maps/dm/custom.bsp"))
+        self.assertEqual(os.listdir(self.path("videos")), [])
 
     def test_a_clip_that_fails_is_left_out(self):
         a, b, c = self.demo("a"), self.demo("b", fails="load"), self.demo("c")
@@ -176,6 +178,24 @@ class RecorderTest(Case):
         Recorder.STALL = 300
         self.record(job)
         self.assertEqual((job.status, self.played(job), self.starts()), (Status.DONE, [("a", 0, 4000)], 2))
+
+    def test_a_game_that_waits_for_ffmpeg_isnt_hung(self):
+        job = self.job(Clip(self.demo("a", fails="hang", at=1000, times=1), 0, 4000))
+        self.addCleanup(setattr, Recorder, "STALL", Recorder.STALL)
+        Recorder.STALL = 50
+        looks = []
+
+        def write(recorder: Recorder) -> None:
+            """Something newer each time the recorder looks, for a while."""
+            if not looks:
+                recorder._watchdog.timeout.connect(lambda: looks.append(len(looks)))
+            path = os.path.join(job.folder, "part1.mp4.part.mp4")
+            open(path, "w").close()
+            soon = time.time() + 0.2
+            os.utime(path, (soon, soon))
+        self.record(job, write)
+        self.assertGreater(len(looks), 3)
+        self.assertEqual(job.status, Status.DONE)
 
     def test_a_game_that_doesnt_start(self):
         self.setenv(FAKE_GAME="broken")

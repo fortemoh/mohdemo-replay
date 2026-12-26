@@ -4,7 +4,7 @@ import os
 from collections import Counter
 
 from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView, QHeaderView, QLabel, QMenu, QPushButton, QStyle, QToolButton, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
@@ -14,7 +14,7 @@ from .jobs import Job, Status
 from .settings import Settings
 from .text import count
 from .videos import HELD, Videos
-from .widgets import faint, heading, icon, on_click, row
+from .widgets import RED, faint, heading, icon, on_click, row
 
 
 def status_text(job: Job) -> str:
@@ -95,7 +95,7 @@ class QueueView(QWidget):
             item.setToolTip(0, job.video or job.output)
             item.setToolTip(2, status_tip(job))
             if job.status == Status.FAILED:
-                item.setForeground(2, Qt.GlobalColor.red)
+                item.setForeground(2, QColor(RED))
         self.list.addTopLevelItems(list(self._items.values()))
         for job in picked:
             if job in self._items:

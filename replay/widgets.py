@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
 
 from .tool import Tally
 
+RED = "#da4453"
+
 
 def icon(name: str, fallback: QStyle.StandardPixmap) -> QIcon:
     """The desktop's icon of that name."""
@@ -26,7 +28,7 @@ def record_icon() -> QIcon:
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor("#da4453"))
+    painter.setBrush(QColor(RED))
     painter.drawEllipse(5, 5, 22, 22)
     painter.end()
     return QIcon(pixmap)
@@ -80,7 +82,7 @@ class PathField(QWidget):
         super().__init__()
         self._title, self._folder = title, folder
         self._edit = QLineEdit(path)
-        browse = QPushButton("Browse…")
+        browse = QPushButton("Browse…", autoDefault=False)
         browse.clicked.connect(self._browse)
         layout = row(self._edit, browse)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -172,7 +174,9 @@ def quoted(name: str) -> str:
 
 
 def on_click(button, action: Callable[[], None], tip: str = ""):
-    """button, doing action."""
+    """button, doing action; Enter in a dialog isn't for it."""
+    if isinstance(button, QPushButton):
+        button.setAutoDefault(False)
     button.clicked.connect(lambda: action())
     button.setToolTip(tip)
     return button

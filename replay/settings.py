@@ -57,21 +57,17 @@ class Encoding:
     sound: bool = True
     bitrate: str = "192k"
     codec: str = "H.264"
-    advanced: str = ""  # FFmpeg options instead of the ones above
+    advanced: str = ""  # FFmpeg options instead of the codec and the quality
     ffmpeg: str = field(default_factory=lambda: shutil.which("ffmpeg") or "")
 
     def options(self) -> str:
-        """FFmpeg's output options."""
-        audio = f"-c:a aac -b:a {self.bitrate}" if self.sound else "-an"
-        return self.advanced or f"{CODECS.get(self.codec, CODECS['H.264']).format(crf=self.crf)} {audio}"
+        """How FFmpeg encodes the pictures."""
+        return self.advanced or CODECS.get(self.codec, CODECS["H.264"]).format(crf=self.crf)
 
     def summary(self) -> str:
-        parts = [self.size, f"{self.fps} fps" + (" with motion blur" if self.blur else "")]
-        if self.advanced:
-            parts.append("FFmpeg options of your own")
-        else:
-            parts += [f"{self.codec} (CRF {self.crf})", f"sound {self.bitrate}" if self.sound else "no sound"]
-        return ", ".join(parts)
+        return ", ".join([self.size, f"{self.fps} fps" + (" with motion blur" if self.blur else ""),
+                          "FFmpeg options of your own" if self.advanced else f"{self.codec} (CRF {self.crf})",
+                          f"sound {self.bitrate}" if self.sound else "no sound"])
 
 
 @dataclass

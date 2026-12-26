@@ -117,10 +117,13 @@ class Videos(QObject):
         if not job or self._recorder or self._closed or not self._settings.ready():
             return
         recorder = self._recorder = Recorder(job, self._settings.exe, self._settings.game, self)
-        recorder.progress.connect(lambda text: self.progress.emit(job, text))
+        recorder.progress.connect(self._tell_progress)
         recorder.kept.connect(self._save)
         recorder.finished.connect(self._finished, Qt.ConnectionType.QueuedConnection)
         recorder.start()
+
+    def _tell_progress(self, text: str) -> None:
+        self.progress.emit(self._recorder.job, text)
 
     def _finished(self) -> None:
         recorder, self._recorder = self._recorder, None

@@ -30,8 +30,8 @@ class Game:
         self.demo = {}
         self.clips, self.whole = None, False
         self.video, self.played = "", []
-        self.state = {"ack": 0, "demo": "", "time": 0, "duration": 0, "paused": False, "seeking": False, "clip": -1,
-                      "recording": False, "frames": 0, "error": ""}
+        self.state = {"ack": 0, "demo": "", "time": 0, "duration": 0, "paused": False, "seeking": False, "clip": 0,
+                      "over": False, "recording": "", "frames": 0, "error": ""}
         self.told = None
 
     def tell(self) -> None:
@@ -76,7 +76,7 @@ class Game:
 
     def do_demo(self, name: str) -> None:
         self.end_video()
-        self.state |= {"demo": "", "time": 0, "clip": -1, "paused": False, "error": ""}
+        self.state |= {"demo": "", "time": 0, "clip": 0, "over": False, "paused": False, "error": ""}
         self.clips = None
         path = os.path.join(self.main, "demos", name + ".dm3")
         try:
@@ -95,27 +95,26 @@ class Game:
             self.clips = [line.split() for line in file]
         self.whole = everything == "all"
         if not self.whole:
-            self.go_to_clip(0)
+            self.go_to_clip(1)
 
     def do_democlip(self, way: str) -> None:
         self.go_to_clip(self.state["clip"] + (1 if way == "next" else -1))
 
     def go_to_clip(self, clip: int) -> None:
-        self.state["clip"] = clip
-        if clip < len(self.clips):
-            self.state["time"] = int(self.clips[clip][0])
+        if clip <= len(self.clips):
+            self.state |= {"clip": clip, "time": int(self.clips[clip - 1][0]), "paused": False}
         else:
-            self.state["paused"] = True
+            self.state |= {"paused": True, "over": True}
             self.end_video()
 
     def do_demovideo(self, name: str) -> None:
         self.video, self.played = name, []
-        self.state |= {"recording": True, "frames": 0, "error": ""}
+        self.state |= {"recording": f"videos/{name}.mp4", "frames": 0, "error": ""}
         if self.goes_wrong("ffmpeg"):
             self.end_video("Couldn't write the video: No space left on device")
 
-    def do_demopause(self, on: str = "") -> None:
-        self.state["paused"] = on != "0" if on else not self.state["paused"]
+    def do_demopause(self) -> None:
+        self.state["paused"] = not self.state["paused"]
 
     def do_stopvideo(self) -> None:
         self.end_video()
@@ -126,7 +125,7 @@ class Game:
                 with open(os.path.join(self.main, "videos", self.video + ".mp4"), "w", encoding="utf-8") as file:
                     json.dump({"frames": self.state["frames"], "played": self.played}, file)
             self.video = ""
-            self.state |= {"recording": False, "error": error}
+            self.state |= {"recording": "", "error": error}
 
     def goes_wrong(self, how: str) -> bool:
         """Whether it does now, one time less from then on."""
@@ -143,10 +142,10 @@ class Game:
         if self.clips is None or self.whole:
             state["time"] = min(state["time"] + STEP, state["duration"])
             return
-        start, end, view, client, number = self.clips[state["clip"]]
+        start, end, view, client, number = self.clips[state["clip"] - 1]
         to = min(state["time"] + STEP, int(end))
         if self.video:
-            if self.mode == "still" and state["frames"] >= 3 * int(self.cvars["cl_aviframerate"]):
+            if self.mode == "still" and state["frames"] >= 3 * int(self.cvars["cl_videofps"]):
                 return
             piece = [self.demo["path"], state["time"], to, view, int(client), int(number)]
             last = self.played[-1] if self.played else None
@@ -154,7 +153,7 @@ class Game:
                 last[2] = to
             else:
                 self.played.append(piece)
-            state["frames"] += (to - state["time"]) * int(self.cvars["cl_aviframerate"]) // 1000
+            state["frames"] += (to - state["time"]) * int(self.cvars["cl_videofps"]) // 1000
         state["time"] = to
         if self.goes_wrong("crash"):
             self.tell()

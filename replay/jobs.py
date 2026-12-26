@@ -160,16 +160,17 @@ def free_path(path: str) -> str:
     return free
 
 
-def clip_rows(clips: list[Clip]) -> list[list]:
+def clip_rows(job: Job) -> list[list]:
     """A row for each frag of a video's clips, or for a clip without any."""
+    clips = [clip for clip in job.clips if not clip.skipped]
+    # a clip plays a little less than its length, up to its last snapshot
+    pace = sum(part.frames for part in job.parts) * 1000 / job.encoding.fps / sum(clip.length for clip in clips)
     rows, at = [], 0
     for clip in clips:
-        if clip.skipped:
-            continue
         for frag in clip.frags or [Frag(clip.start, "", "", "")]:
             rows.append([clip.number, clock(at), demo_name(clip.demo), clock(frag.time), frag.killer, frag.victim,
                          WEAPONS.get(frag.weapon, "")])
-        at += clip.length
+        at += int(clip.length * pace)
     return rows
 
 
@@ -178,4 +179,4 @@ def write_clip_list(job: Job) -> None:
     with open(os.path.splitext(job.video)[0] + ".csv", "w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(CLIP_LIST)
-        writer.writerows(clip_rows(job.clips))
+        writer.writerows(clip_rows(job))

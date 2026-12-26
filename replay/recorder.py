@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+import time
 
 from PySide6.QtCore import QElapsedTimer, QObject, QProcess, QTimer, Signal
 
@@ -84,7 +85,7 @@ class Recorder(QObject):
         elif self._joiner:
             self._joiner.kill()
         else:
-            if status in (Status.DONE, Status.CANCELED):
+            if status in (Status.DONE, Status.CANCELED) or not self.job.parts:
                 self.job.discard()
             self.job.status, self.job.error = status, error
             self.finished.emit()
@@ -131,7 +132,7 @@ class Recorder(QObject):
         if self._ending:
             return
         self._watchdog.start(self.STALL)
-        self._clip = min(max(self._clip, self.job.done + state.clip), self._end - 1)
+        self._clip = min(max(self._clip, self.job.done + state.clip - 1), self._end - 1)
         self.progress.emit(self._how_far(self._recorded() + state.frames * 1000 // self.job.encoding.fps))
 
     def _over(self, state: State) -> None:
@@ -141,7 +142,7 @@ class Recorder(QObject):
             self._clip_failed("FFmpeg didn't write the video")
             return
         job.parts.append(Part(os.path.basename(self._file()), state.frames))
-        reached = min(job.done + max(state.clip, 0), self._end) if self._ending else self._end
+        reached = min(job.done + max(state.clip - 1, 0), self._end) if self._ending else self._end
         if reached < self._end and state.time >= job.clips[reached].end:
             reached += 1
         for clip in job.clips[job.done:reached]:
@@ -181,7 +182,11 @@ class Recorder(QObject):
             self._next()
 
     def _hung(self) -> None:
-        self._game.kill("The game stopped responding")
+        """Unless FFmpeg still writes: the game waits for it at the end of a long video."""
+        self._watchdog.start()
+        written = max((os.stat(file).st_mtime for file in os.scandir(self.job.folder)), default=0)
+        if time.time() - written > self._watchdog.interval() / 1000:
+            self._game.kill("The game stopped responding")
 
     def _exited(self, why: str) -> None:
         game, self._game = self._game, None

@@ -77,7 +77,7 @@ class SettingsDialog(QDialog):
         advanced = QGroupBox("Advanced")
         more = QFormLayout(advanced)
         self.codec = menu(CODECS, encoding.codec)
-        self.advanced = QLineEdit(encoding.advanced, placeholderText="Instead of the codec, quality and audio above")
+        self.advanced = QLineEdit(encoding.advanced, placeholderText="Instead of the codec and the quality")
         more.addRow("Codec", self.codec)
         more.addRow("FFmpeg options", self.advanced)
         form.addRow(advanced)

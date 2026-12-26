@@ -45,8 +45,9 @@ def window_cvars(width: int = 1280, height: int = 720) -> dict[str, str]:
 
 def video_cvars(encoding: Encoding) -> dict[str, str]:
     return window_cvars(*(parse_size(encoding.size) or (1920, 1080))) | {
-        "r_swapInterval": "0", "s_loopback": str(int(encoding.sound)), "s_khz": "44", "s_volume": "1",
-        "cl_aviFrameRate": str(encoding.fps), "cl_aviFFmpeg": encoding.ffmpeg, "cl_aviPipeFormat": encoding.options()}
+        "r_swapInterval": "0", "s_initsound": str(int(encoding.sound)), "s_volume": "1",
+        "cl_videoFps": str(encoding.fps), "cl_videoFFmpeg": encoding.ffmpeg, "cl_videoOptions": encoding.options(),
+        "cl_videoSoundOptions": f"-c:a aac -b:a {encoding.bitrate}"}
 
 
 @dataclass
@@ -58,8 +59,9 @@ class State:
     duration: int = 0
     paused: bool = False
     seeking: bool = False
-    clip: int = -1  # the one playing, from 0; how many there are after the last
-    recording: bool = False
+    clip: int = 0  # the one playing, from 1
+    over: bool = False  # the last clip has played
+    recording: str = ""  # the video being made
     frames: int = 0  # of the video being made, or the last one
     error: str = ""
 
@@ -108,7 +110,7 @@ class Game(QObject):
         self._process.setWorkingDirectory(os.path.dirname(exe))
         self._process.finished.connect(self._finished)
         self._process.errorOccurred.connect(self._process_error)
-        forced = {"fs_basepath": files, "fs_homepath": self._home, "com_pipefile": PIPE, "cl_demoFiles": "1"} | cvars
+        forced = {"fs_basepath": files, "fs_homepath": self._home, "com_pipefile": PIPE} | cvars
         self._forced = {name.lower() for name in forced}
         self._arguments = [word for name, value in forced.items() for word in ("+set", name, value)]
         self._exe = exe
@@ -130,7 +132,7 @@ class Game(QObject):
         os.symlink(demo, os.path.join(self._main, "demos", f"{self._demo}.dm3"))
         self._loaded = [self._clip_list(clips, whole), *([f"demovideo {video}"] if video else [])]
         self._ends = ((lambda state: not state.recording) if video else
-                      (lambda state: not whole and state.clip >= len(clips)))
+                      (lambda state: state.over and not whole))
         self._send(f"demo {self._demo}")
 
     def mark(self, clips: list[str]) -> None:
@@ -142,7 +144,7 @@ class Game(QObject):
 
     def cut(self) -> None:
         """Ends the video being recorded where it is; over tells where."""
-        self._send("demopause 1", "stopvideo")
+        self._send("demopause", "stopvideo")
 
     def stop(self) -> None:
         """Asks it to quit, then makes it."""

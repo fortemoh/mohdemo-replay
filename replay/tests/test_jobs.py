@@ -61,7 +61,9 @@ class Making(Case):
         jobs = self.make(clips(15, 25, 5), split=True, split_minutes=20, numbers=True)
         self.assertEqual([[clip.number for clip in job.clips] for job in jobs], [[1], [2], [2, 3]])
         self.assertEqual([[clip.line(Look()).split()[-1] for clip in job.clips] for job in jobs], [["1"], ["2"], ["2", "3"]])
-        self.assertEqual([[row[0] for row in clip_rows(job.clips)] for job in jobs], [[1], [2], [2, 3]])
+        for job in jobs:
+            job.parts = [Part("part1.mp4", sum(clip.length for clip in job.clips) * 60 // 1000)]
+        self.assertEqual([[row[0] for row in clip_rows(job)] for job in jobs], [[1], [2], [2, 3]])
         self.assertEqual([os.path.basename(job.output) for job in jobs], [f"a 0-00 part {i}.mp4" for i in (1, 2, 3)])
         self.assertEqual(jobs[1].label, "a demo (part 2 of 3)")
 
@@ -79,12 +81,13 @@ class Making(Case):
         job.clips[1].skipped = "no map"
         job.clips[2].frags = []
         job.video = self.path("video.mp4")
+        job.parts = [Part("part1.mp4", 3600), Part("part2.mp4", 3 * 3600 - 600)]
         write_clip_list(job)
         with open(self.path("video.csv"), encoding="utf-8", newline="") as file:
             rows = list(csv.reader(file))
         self.assertEqual(rows, [["Clip", "Video", "Demo", "Time", "Fragger", "Victim", "Weapon"],
                                 ["1", "0:00", "a", "0:30", "pstn", "Bob", "Sniper"],
-                                ["3", "1:00", "a", "5:00", "", "", ""]])
+                                ["3", "0:57", "a", "5:00", "", "", ""]])
 
     def test_camera_of_a_player_not_shown(self):
         look = Look(unshown_camera="eyes")

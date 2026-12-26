@@ -66,7 +66,7 @@ def ranked(names) -> list:
 
 
 def query(demos: dict, chosen: dict) -> dict:
-    listed, kills = [], []
+    listed, kills = [], []  # the kills of those listed, whoever made them
     by_frag = any(chosen.get(key) for key in ("killer", "victim", "weapon", "from", "level", "great"))
     for path, demo in demos.items():
         text = " ".join([path, *demo["levels"], *(kill["killer"] for kill in demo["kills"])])
@@ -77,7 +77,7 @@ def query(demos: dict, chosen: dict) -> dict:
                 or demo["duration"] < 300_000 and not ("short" in chosen and frags)
                 or by_frag and not frags):
             continue
-        kills += frags
+        kills += demo["kills"]
         found = [kill["killer"] for kill in frags
                  if by_frag or any(has(kill["killer"], word) for search in searches for word in search.split())]
         listed.append({"path": path, "server": "a server", "frags": len(frags), "players": ranked(found),
