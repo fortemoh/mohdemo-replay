@@ -720,7 +720,7 @@ void CL_NextDemo( void ) {
 =================
 CL_FlushMemory
 
-Called by CL_MapLoading, CL_Connect_f, CL_PlayDemo_f, and CL_ParseGamestate the only
+Called by CL_MapLoading, CL_Connect_f, CL_DemoRestart, and CL_ParseGamestate the only
 ways a client gets into a game
 Also called by Com_Error
 =================

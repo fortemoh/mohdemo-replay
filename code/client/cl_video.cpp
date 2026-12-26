@@ -197,7 +197,8 @@ static std::string CL_VideoRunEncoder(void)
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-video_size", va("%dx%d", video.width, video.height),
         "-framerate", std::to_string(video.fps), "-i", "pipe:0"
     };
-    int ends[2];
+    std::string error;
+    int         ends[2];
 
     CL_VideoAddOptions(args, cl_videoOptions);
     args.push_back(video.picturePath);
@@ -205,13 +206,18 @@ static std::string CL_VideoRunEncoder(void)
     if (pipe(ends)) {
         return va("Couldn't make a pipe: %s", strerror(errno));
     }
-    video.pipe = ends[1];
-    fcntl(video.pipe, F_SETFD, FD_CLOEXEC); // or FFmpeg would never see it end
+    fcntl(ends[1], F_SETFD, FD_CLOEXEC); // or FFmpeg would never see it end
 #    ifdef F_SETPIPE_SZ
-    fcntl(video.pipe, F_SETPIPE_SZ, 1 << 20);
+    fcntl(ends[1], F_SETPIPE_SZ, 1 << 20);
 #    endif
     signal(SIGPIPE, SIG_IGN); // FFmpeg ending early is an error to tell, not the game's end
-    return CL_VideoRun(args, ends[0]);
+
+    error      = CL_VideoRun(args, ends[0]);
+    video.pipe = ends[1];
+    if (!error.empty()) {
+        close(video.pipe);
+    }
+    return error;
 }
 
 static std::string CL_VideoAddSound(void)

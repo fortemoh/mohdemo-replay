@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "cl_video.h"
 #include "omaha/snd_renderer.h"
 #include "../demo/demo_index.h"
+#include "../demo/demo_json.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -283,58 +284,47 @@ static int CL_DemoAdvance(int msec)
     return msec;
 }
 
-static std::string CL_DemoJson(const std::string& text)
-{
-    std::string json = "\"";
-
-    for (const char c : text) {
-        if (c == '"' || c == '\\') {
-            json += '\\';
-            json += c;
-        } else if ((unsigned char)c < ' ') {
-            json += va("\\u%04x", c);
-        } else {
-            json += c;
-        }
-    }
-    return json + '"';
-}
-
 /*
 ====================
 CL_DemoWriteState
 
 demostate.json, for whoever controls the game through com_pipefile: when anything
-changes, but ten times a second at most when it's only the time
+changes, but ten times a second at most when it's only the time or the frames
 ====================
 */
 static void CL_DemoWriteState(void)
 {
-    static std::string written;
-    static int         writtenTime, writtenAt;
-    std::ostringstream state;
-    const int          time = clc.demoplaying ? CL_DemoTime() : 0;
-    const bool         clip = clc.demoplaying && !demo.clips.empty() && time >= demo.clips[demo.clip].start;
+    static std::string written, writtenRest;
+    static int         writtenAt;
+    const bool         playing = clc.demoplaying;
+    const int          time    = playing ? CL_DemoTime() : 0;
+    const bool         clip    = playing && !demo.clips.empty() && time >= demo.clips[demo.clip].start;
+    JsonObject         state;
 
-    state << "\"ack\": " << demo.ack << ", \"demo\": " << CL_DemoJson(clc.demoplaying ? demo.name : "")
-          << ", \"duration\": " << (clc.demoplaying ? demo.index.duration : 0) << std::boolalpha
-          << ", \"paused\": " << (clc.demoplaying && demo.paused)
-          << ", \"seeking\": " << (clc.demoplaying && demo.seek >= 0)
-          << ", \"clip\": " << (clip ? demo.clip + 1 : 0) << ", \"over\": " << demo.over
-          << ", \"recording\": " << CL_DemoJson(CL_VideoFile()) << ", \"frames\": " << CL_VideoFrames()
-          << ", \"error\": " << CL_DemoJson(demo.error);
+    state.Number("ack", demo.ack)
+        .Path("demo", playing ? demo.name : "")
+        .Number("duration", playing ? demo.index.duration : 0)
+        .Flag("paused", playing && demo.paused)
+        .Flag("seeking", CL_DemoSeeking())
+        .Number("clip", clip ? demo.clip + 1 : 0)
+        .Flag("over", demo.over)
+        .Path("recording", CL_VideoFile())
+        .Path("error", demo.error);
 
-    if (state.str() == written && (time == writtenTime || Sys_Milliseconds() - writtenAt < 100)) {
+    const std::string rest = state.End();
+    const std::string text = state.Number("time", time).Number("frames", CL_VideoFrames()).End();
+
+    if (text == written || (rest == writtenRest && Sys_Milliseconds() - writtenAt < 100)) {
         return;
     }
-    written     = state.str();
-    writtenTime = time;
+    written     = text;
+    writtenRest = rest;
     writtenAt   = Sys_Milliseconds();
 
     const std::string path = FS_BuildOSPath(Cvar_VariableString("fs_homedatapath"), "", "demostate.json");
     std::error_code   failed;
 
-    std::ofstream(path + ".tmp") << "{\"time\": " << time << ", " << written << "}\n";
+    std::ofstream(path + ".tmp") << text << "\n";
     std::filesystem::rename(path + ".tmp", path, failed);
 }
 
