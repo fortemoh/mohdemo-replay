@@ -103,10 +103,11 @@ class DemoList(QTreeWidget):
         return self._folders[folder]
 
     def picked(self) -> list[Demo]:
-        """The demos selected, or in the folders selected, as they're listed."""
-        def demos_in(item: QTreeWidgetItem) -> list[Demo]:
-            if item.data(0, DEMO):
-                return [item.data(0, DEMO)]
-            return [demo for i in range(item.childCount()) for demo in demos_in(item.child(i))]
-        found = {demo.path: demo for item in self.selectedItems() for demo in demos_in(item)}
-        return list(found.values())
+        """The demos selected, or in the folders selected, else all, in their order here."""
+        def demos_in(item: QTreeWidgetItem, whole: bool) -> list[Demo]:
+            whole = whole or item.isSelected()
+            demo = item.data(0, DEMO)
+            if demo:
+                return [demo] if whole else []
+            return [demo for i in range(item.childCount()) for demo in demos_in(item.child(i), whole)]
+        return demos_in(self.invisibleRootItem(), not self.selectedItems())

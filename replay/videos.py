@@ -138,5 +138,5 @@ class Videos(QObject):
         if job.status == Status.DONE:
             self.told.emit(f"Recorded {job.video}")
         elif job.status == Status.FAILED:
-            self.told.emit(f"Couldn't record {os.path.basename(job.output)}: {job.error.splitlines()[0]}")
+            self.told.emit(f"Couldn't record {os.path.basename(job.output)}: {job.error.partition("\n")[0]}")
         self.update()

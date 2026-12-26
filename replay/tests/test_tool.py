@@ -46,7 +46,8 @@ class ToolTest(Case):
         self.assertEqual([(tally.name, tally.count) for tally in listing.fraggers], [("Mako", 2), ("pstn", 2)])
         clips = self.ask(self.tool.clips, listing.demos, Filter())
         self.assertEqual([(clip.demo, clip.start, clip.view, clip.client, len(clip.frags)) for clip in clips], [
-            (self.path("demos", "a.dm3"), 18_000, "recorded", -1, 1), (self.path("demos", "a.dm3"), 58_000, "behind", 7, 2),
+            (self.path("demos", "a.dm3"), 18_000, "recorded", -1, 1),
+            (self.path("demos", "a.dm3"), 58_000, "behind", 7, 2),
             (self.path("demos", "in/b.dm3"), 18_000, "recorded", -1, 1)])
 
     def test_a_name_with_a_comma_is_one_name(self):

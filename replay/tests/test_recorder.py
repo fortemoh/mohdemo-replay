@@ -116,7 +116,8 @@ class RecorderTest(Case):
         self.addCleanup(os.chmod, self.path("videos"), 0o700)
         job = self.job(Clip(self.demo("a"), 0, 1000))
         self.record(job)
-        self.assertEqual((job.status, job.error), (Status.FAILED, f"Can't write in {self.path('videos')}: Permission denied"))
+        self.assertEqual((job.status, job.error),
+                         (Status.FAILED, f"Can't write in {self.path('videos')}: Permission denied"))
         self.assertEqual((os.listdir(self.path("tmp")), self.commands()), ([], []))
 
     # it hid why the only clip of a video failed

@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Callable
+from itertools import groupby
 
 from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
@@ -92,22 +93,23 @@ class Window(QMainWindow):
 
     def start(self) -> None:
         """Asks for what's missing, then lists the demos and goes on with the videos."""
-        def demos() -> None:
-            if os.path.isdir(self.settings.demos):
-                self.open_folder()
-            else:
-                self.choose_folder()
         if self.settings.ready():
-            demos()
+            self._show_demos()
         else:
-            self.edit_settings(then=demos)
+            self.edit_settings()
         self.videos.load()
 
     def tell(self, text: str) -> None:
-        self.message.setText(text.splitlines()[0])
+        self.message.setText(text.partition("\n")[0])
         self.message.setToolTip(text)
 
     # the demos
+
+    def _show_demos(self) -> None:
+        if os.path.isdir(self.settings.demos):
+            self.open_folder()
+        else:
+            self.choose_folder()
 
     def choose_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Choose the demos folder", self.settings.demos)
@@ -168,12 +170,8 @@ class Window(QMainWindow):
     def _path(self, demo: Demo) -> str:
         return os.path.join(self.settings.demos, demo.path)
 
-    def _picked(self) -> list[Demo]:
-        """The demos Record is for: those selected, or all of them."""
-        return self.demos.picked() or self._listing.demos
-
     def _show_counts(self) -> None:
-        picked, listed = self._picked(), len(self._listing.demos)
+        picked, listed = self.demos.picked(), len(self._listing.demos)
         self.record.setText(f"Record {count(len(picked), 'demo')}…" if picked else "Record…")
         self.record.setEnabled(bool(picked))
         if self._indexing:
@@ -199,17 +197,16 @@ class Window(QMainWindow):
         self._watched = None
         self.player.live(jobs)
 
-    def edit_settings(self, tab: str = "Setup", then: Callable[[], None] | None = None) -> None:
-        before = self.settings.exe
+    def edit_settings(self, tab: str = "Setup", then: Callable[[], None] = lambda: None) -> None:
+        before = self.settings.exe, self.settings.game
         dialog = SettingsDialog(self.settings, self, tab)
 
         def accepted() -> None:
             self._save_settings()
             self.videos.update()
-            if then:
-                then()
-            elif self.settings.exe != before:
-                self.open_folder()
+            if (self.settings.exe, self.settings.game) != before:
+                self._show_demos()
+            then()
         dialog.accepted.connect(accepted)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.open()
@@ -223,7 +220,7 @@ class Window(QMainWindow):
     # recording
 
     def _record(self) -> None:
-        demos, chosen = self._picked(), self._filter()
+        demos, chosen = self.demos.picked(), self._filter()
         offer = Offer(len(demos), sum(demo.frags for demo in demos), sum(demo.length for demo in demos),
                       sum(demo.duration for demo in demos))
         dialog = RecordDialog(self.settings, offer, lambda then: self.edit_settings("Video", then), self)
@@ -245,11 +242,9 @@ class Window(QMainWindow):
             if not clips:
                 self.tell("There's nothing to record")
                 return
-            paths = list(dict.fromkeys(clip.demo for clip in clips))
-            if choices.join or len(paths) == 1:
-                videos = [(clips, demo_name(paths[0]) if len(paths) == 1 else count(len(paths), "demo"))]
-            else:
-                videos = [([clip for clip in clips if clip.demo == path], demo_name(path)) for path in paths]
+            videos = [(list(group), demo_name(path)) for path, group in groupby(clips, lambda clip: clip.demo)]
+            if choices.join and len(videos) > 1:
+                videos = [(clips, count(len(videos), "demo"))]
             jobs = [job for video, name in videos for job in make_jobs(
                 name + which[what], video, choices, self.settings.look, self.settings.encoding, name, player)]
             if live:

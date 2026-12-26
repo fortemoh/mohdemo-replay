@@ -37,9 +37,9 @@ class FilterBar(QWidget):
         later = self._timer.start
 
         self.search = QLineEdit(placeholderText="Search demos by name, map or player", clearButtonEnabled=True,
-                                toolTip="Demos with all of these words in their name, a level or a player's name. Commas "
-                                        "separate searches: \"pstn, tommeh\" finds the demos of either. A * is any one "
-                                        "character")
+                                toolTip="Demos with all of these words in their name, a level or a player's name. "
+                                        "Commas separate searches: \"pstn, tommeh\" finds the demos of either. A * is "
+                                        "any one character")
         self.search.textChanged.connect(lambda: later())
         self.recorder = NamesField("Demos recorded by players whose names have one of these, separated by commas",
                                    "The recorders of the demos listed, those of the most first")
@@ -55,8 +55,8 @@ class FilterBar(QWidget):
         self.short = QCheckBox("Short demos", checked=settings.short,
                                toolTip="Lists the demos under 5 minutes that have frags too")
         self.great = QCheckBox("Great", toolTip=(
-            "Leaves out the sniper frags made with the scope on for over a second while standing still, but in a streak "
-            "(frags at most 5 s apart), and the frags of AFK players, who had given no input for over 5 s"))
+            "Leaves out the sniper frags made with the scope on for over a second while standing still, but in a "
+            "streak (frags at most 5 s apart), and the frags of AFK players, who had given no input for over 5 s"))
         self.objective = QCheckBox("Obj maps", toolTip="Only the frags made on the objective maps, as obj_team4")
         for box in (self.short, self.great, self.objective):
             box.toggled.connect(lambda: later())

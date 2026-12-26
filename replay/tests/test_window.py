@@ -150,10 +150,12 @@ class WindowTest(Case):
         self.done()
         job, = window.videos.jobs
         self.assertEqual((job.status, job.label), (Status.DONE, "2 demos, frags by pstn"))
+        self.assertEqual([os.path.basename(clip.demo) for clip in job.clips], ["b.dm3", "a.dm3"])  # as listed
         self.assertEqual(job.video, self.path("videos", "pstn 2 demos.mp4"))
         self.assertEqual([piece[1:] for piece in self.video(job.video)["played"]],
                          [[18_000, 22_000, "recorded", -1, 1], [18_000, 22_000, "recorded", -1, 2]])
-        self.assertEqual([row.split(",")[0] for row in self.read(self.path("videos", "pstn 2 demos.csv"))[1:]], ["1", "2"])
+        rows = self.read(self.path("videos", "pstn 2 demos.csv"))[1:]
+        self.assertEqual([row.split(",")[0] for row in rows], ["1", "2"])
         kept = load_settings()
         self.assertEqual((kept.record.pattern, kept.look.unshown_camera), ("{player} {demo}", "eyes"))
 
@@ -190,7 +192,8 @@ class WindowTest(Case):
         window.record.click()
         dialog = self.dialog(RecordDialog)
         dialog._accept_live()
-        self.wait(lambda: window.message.text() == "Played 4 clips live", window.player.told, window.tool._process.readyReadStandardOutput)
+        self.wait(lambda: window.message.text() == "Played 4 clips live", window.player.told,
+                  window.tool._process.readyReadStandardOutput)
         self.assertEqual([command for command in self.commands() if "demoack" not in command],
                          ["demo d1", "democlips d1.clips", "demo d2", "democlips d2.clips"])
         self.assertFalse(os.path.exists(self.path("videos")))
@@ -297,14 +300,15 @@ class Launcher(Case):
 class Skins(Case):
     def test_from_the_files(self):
         with zipfile.ZipFile(self.path("files", "main", "Pak0.pk3"), "w") as pak:
-            for name in ("models/player/American_Army.tik", "models/player/german_x.tik", "models/player/german_x_fps.tik",
-                         "models/player/me.tik", "models/weapons/m1.tik"):
+            for name in ("models/player/American_Army.tik", "models/player/german_x.tik", "models/player/me.tik",
+                         "models/player/german_x_fps.tik", "models/weapons/m1.tik"):
                 pak.writestr(name, "")
         with open(self.path("files", "main", "bad.pk3"), "w") as bad:
             bad.write("not a zip")
         skins = player_skins(self.settings.game)
         self.assertEqual(skins, ["american_army", "german_x", "me"])
-        self.assertEqual((team_skins(skins, False), team_skins(skins, True)), (["american_army", "me"], ["german_x", "me"]))
+        self.assertEqual(team_skins(skins, axis=False), ["american_army", "me"])
+        self.assertEqual(team_skins(skins, axis=True), ["german_x", "me"])
         self.assertEqual(player_skins("/gone"), [])
 
 

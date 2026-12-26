@@ -56,8 +56,6 @@ class State:
     ack: int = 0
     demo: str = ""
     time: int = 0
-    duration: int = 0
-    paused: bool = False
     seeking: bool = False
     clip: int = 0  # the one playing, from 1
     over: bool = False  # the last clip has played

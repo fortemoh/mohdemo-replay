@@ -99,8 +99,8 @@ class RecordDialog(QDialog):
             "A number on each clip of the video, and next to it the list of the clips with their frags, a .csv of the "
             "same name"))
         self.split = QCheckBox("Split into parts of", checked=choices.split, toolTip=(
-            "A longer video is recorded in parts, \"<name> part 1.mp4\" and on, cut between clips; a clip longer than a "
-            "part is cut in it. Less than half a part left at the end goes in the last part"))
+            "A longer video is recorded in parts, \"<name> part 1.mp4\" and on, cut between clips; a clip longer than "
+            "a part is cut in it. Less than half a part left at the end goes in the last part"))
         self.minutes = QSpinBox(minimum=1, maximum=999, suffix=" min", value=choices.split_minutes)
         self.minutes.setEnabled(choices.split)
         self.split.toggled.connect(self.minutes.setEnabled)

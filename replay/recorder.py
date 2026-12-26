@@ -277,7 +277,8 @@ class Recorder(QObject):
             self._deliver()
 
     def _join_failed(self, why: str) -> None:
-        self._finish(Status.FAILED, f"The clips are recorded, but {why}\nResume tries again. They're in {self.job.folder}")
+        self._finish(Status.FAILED, f"The clips are recorded, but {why}\n"
+                                    f"Resume tries again. They're in {self.job.folder}")
 
     def _deliver(self) -> None:
         job = self.job

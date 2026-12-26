@@ -6,7 +6,9 @@ import os
 import unittest
 
 from replay import store
-from replay.jobs import Clip, Frag, Job, Part, Status, clip_rows, file_name, free_path, make_jobs, split, write_clip_list
+from replay.jobs import (
+    Clip, Frag, Job, Part, Status, clip_rows, file_name, free_path, make_jobs, split, write_clip_list,
+)
 from replay.settings import Encoding, Look, RecordChoices, load_settings, config_path, parse_size
 from replay.text import about, either, parse_clock
 from replay.tool import Filter
@@ -33,8 +35,8 @@ def lengths(parts: list[list[Clip]]) -> list[int]:
 
 class Splitting(unittest.TestCase):
     def test_cuts_between_clips(self):
-        self.assertEqual([[clip.length // MINUTE for clip in part] for part in split(clips(4, 4, 4, 4, 4), 10 * MINUTE)],
-                         [[4, 4], [4, 4, 4]])
+        parts = split(clips(4, 4, 4, 4, 4), 10 * MINUTE)
+        self.assertEqual([[clip.length // MINUTE for clip in part] for part in parts], [[4, 4], [4, 4, 4]])
 
     def test_short_rest_joins_the_part_before(self):
         self.assertEqual(lengths(split(clips(494), 60 * MINUTE)), [60] * 7 + [74])
@@ -60,7 +62,8 @@ class Making(Case):
     def test_numbers_and_the_list_agree_over_parts(self):
         jobs = self.make(clips(15, 25, 5), split=True, split_minutes=20, numbers=True)
         self.assertEqual([[clip.number for clip in job.clips] for job in jobs], [[1], [2], [2, 3]])
-        self.assertEqual([[clip.line(Look()).split()[-1] for clip in job.clips] for job in jobs], [["1"], ["2"], ["2", "3"]])
+        self.assertEqual([[clip.line(Look()).split()[-1] for clip in job.clips] for job in jobs],
+                         [["1"], ["2"], ["2", "3"]])
         for job in jobs:
             job.parts = [Part("part1.mp4", sum(clip.length for clip in job.clips) * 60 // 1000)]
         self.assertEqual([[row[0] for row in clip_rows(job)] for job in jobs], [[1], [2], [2, 3]])

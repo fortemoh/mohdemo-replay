@@ -36,7 +36,7 @@ class GameTest(Case):
             self.heard.clear()
             game.play(self.demo(name), ["1000 3000 recorded -1 0", "9000 9500 eyes 7 0"])
             self.wait(lambda: self.heard, *self.signals)
-            self.assertEqual((self.heard[0][0], self.heard[0][1].clip, self.heard[0][1].paused), ("over", 2, True))
+            self.assertEqual((self.heard[0][0], self.heard[0][1].clip), ("over", 2))
         self.assertEqual(self.stop(game), "")
 
     def test_no_text_of_the_user_reaches_a_command(self):

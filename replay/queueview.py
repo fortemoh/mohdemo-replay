@@ -21,13 +21,11 @@ def status_text(job: Job) -> str:
     left_out = f", {count(len(job.left_out), 'clip')} left out" if job.left_out else ""
     match job.status:
         case Status.FAILED:
-            return f"Failed: {job.error.splitlines()[0]}"
+            return f"Failed: {job.error.partition("\n")[0]}"
         case Status.DONE:
             return f"Done{left_out}" + (f", {job.error}" if job.error else "")
         case Status.PAUSED if job.done:
             return f"Paused after clip {job.done} of {len(job.clips)}"
-        case Status.RECORDING:
-            return "Recording…"
     return job.status.capitalize()
 
 
@@ -42,6 +40,7 @@ class QueueView(QWidget):
         super().__init__()
         self._videos, self._settings = videos, settings
         self._items: dict[Job, QTreeWidgetItem] = {}
+        self._how_far = ""  # the one recording is
         self.list = QTreeWidget(rootIsDecorated=False, alternatingRowColors=True)
         self.list.setHeaderLabels(["Video", "What", "Status"])
         self.list.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
@@ -75,21 +74,24 @@ class QueueView(QWidget):
         box.addLayout(row(heading("Videos"), 6, self._summary, None, self.hold, up, down, cancel, 10, folder, more))
         box.addWidget(self.list, 1)
         videos.changed.connect(self._show)
-        videos.progress.connect(lambda job, text: job in self._items and self._items[job].setText(2, text))
+        videos.progress.connect(self._show_progress)
         self._show()
 
     def picked(self) -> list[Job]:
         return [job for job in self._videos.jobs if job in self._items and self._items[job].isSelected()]
 
+    def _show_progress(self, job: Job, text: str) -> None:
+        self._how_far = text
+        if job in self._items:
+            self._items[job].setText(2, text)
+
     def _show(self) -> None:
         picked, jobs = self.picked(), self._videos.jobs
-        progress = {job: item.text(2) for job, item in self._items.items()}
         place = self.list.verticalScrollBar().value()
         self._items = {}
         self.list.clear()
         for job in jobs:
-            was = progress.get(job, "")
-            text = was if job.status == Status.RECORDING and was.startswith(("Recording", "Joining")) else status_text(job)
+            text = self._how_far if job.status == Status.RECORDING else status_text(job)
             item = self._items[job] = QTreeWidgetItem([os.path.basename(job.video or job.output), job.label, text])
             item.setData(0, Qt.ItemDataRole.UserRole, job)
             item.setToolTip(0, job.video or job.output)
