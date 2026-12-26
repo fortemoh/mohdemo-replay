@@ -65,6 +65,33 @@ extern "C" {
         server_sound_t sounds[MAX_SERVER_SOUNDS];
     } snapshot_t;
 
+    // Replay: what a demo shows (code/client/cl_demo.cpp)
+    typedef enum {
+        DEMOVIEW_RECORDED, // as the demo has it
+        DEMOVIEW_EYES,     // from the eyes of client
+        DEMOVIEW_BEHIND    // from behind them
+    } demoViewType_t;
+
+    typedef struct {
+        demoViewType_t type;
+        int            client;
+        int            jumps; // counts the jumps in time: what goes on over time starts again at each
+    } demoView_t;
+
+    // Replay: a shot, as the demo's index has it (code/demo/demo_index.h), with server times
+    typedef struct {
+        int    time;
+        vec3_t start; // the shooter's eyes
+        vec3_t end;
+        int    hitClient; // the player it went through, -1 for none
+        vec3_t hit;       // where, from their origin
+        vec3_t point;     // and in the world
+        int    killed;    // the player it killed, -1 for none
+        int    aimTimes[3]; // the shooter's pitch and yaw in the snapshot before, its own and the next, 0 for none
+        float  aims[3][2];
+        float  speed;
+    } demoShotInfo_t;
+
     typedef struct stopWatch_s {
         int iStartTime;
         int iEndTime;
@@ -344,6 +371,9 @@ functions exported to the main executable
         void (*GetGameState)(gameState_t *gamestate);
         int (*GetSnapshot)(int snapshotNumber, snapshot_t *snapshot);
         int (*GetServerStartTime)();
+        // Replay: only in a demo
+        void (*DemoView)(int serverTime, demoView_t *view); // for the snapshot or the frame of serverTime
+        int (*DemoShots)(int client, int startTime, int endTime, demoShotInfo_t *shots, int maxShots);
         void (*SetTime)(int time);
         void (*GetCurrentSnapshotNumber)(int *snapshotNumber, int *serverTime);
         void (*GetGlconfig)(glconfig_t *glconfig);
