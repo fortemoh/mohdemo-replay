@@ -56,6 +56,7 @@ set(CLIENT_SOURCES
     ${SOURCE_DIR}/fgame/bg_voteoptions.cpp
     ${SOURCE_DIR}/sdl/sdl_input.c
     ${SOURCE_DIR}/sdl/sdl_mouse.c
+    ${DEMO_SOURCES}
     ${CLIENT_PLATFORM_SOURCES}
 )
 
