@@ -83,7 +83,7 @@ class Job:
 
     @property
     def left_out(self) -> list[Clip]:
-        return [clip for clip in self.clips[:self.done] if clip.skipped]
+        return [clip for clip in self.clips if clip.skipped]
 
     def parts_kept(self) -> bool:
         return all(os.path.isfile(os.path.join(self.folder, part.file)) for part in self.parts)

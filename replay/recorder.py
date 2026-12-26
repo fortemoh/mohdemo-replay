@@ -32,6 +32,7 @@ class Recorder(QObject):
         self._exe, self._files = exe, files
         self._game: Game | None = None
         self._joiner: QProcess | None = None
+        self._joined_seconds = 0.0
         self._ending: Status | None = None
         self._error = ""
         self._end = 0  # of the clips being recorded, from job.done
@@ -58,7 +59,6 @@ class Recorder(QObject):
             return
         self._recorded_before = self._recorded()
         self._elapsed.start()
-        self.progress.emit("Starting the game…")
         self._next()
 
     def pause(self) -> None:
@@ -119,6 +119,7 @@ class Recorder(QObject):
         self._game.failed.connect(self._clip_failed)
         self._game.exited.connect(self._exited)
         self._game.start()
+        self.progress.emit("Starting the game…")
 
     def _part(self) -> str:
         return f"part{self.job.tries}"
@@ -212,45 +213,50 @@ class Recorder(QObject):
     def _join(self) -> None:
         """One video of the parts, without encoding them again."""
         job = self.job
-        joining = f"Joining {count(len(job.parts), 'part')}"
-        self.progress.emit(joining + "…")
-        length = max(1, sum(part.frames for part in job.parts) / job.encoding.fps)
         try:
             with open(os.path.join(job.folder, PARTS_LIST), "w", encoding="ascii") as file:
                 file.writelines(f"file '{part.file}'\n" for part in job.parts)
         except OSError as error:
             self._finish(Status.FAILED, f"Can't write in {job.folder}: {error.strerror}")
             return
-        joined = 0.0  # seconds
-
-        def read() -> None:
-            nonlocal joined
-            for line in bytes(joiner.readAllStandardOutput()).decode().splitlines():
-                name, _, value = line.partition("=")
-                if name == "out_time_us" and value.isdigit():
-                    joined = int(value) / 1e6
-            self.progress.emit(f"{joining}: {int(min(0.99, joined / length) * 100)}%")
-
-        def ended(code: int = 0) -> None:
-            self._joiner = None
-            joiner.deleteLater()
-            said = bytes(joiner.readAllStandardError()).decode("utf-8", "replace").strip()[-1500:]
-            if self._ending:
-                self._finish(self._ending)
-            elif joiner.error() == QProcess.ProcessError.FailedToStart:
-                self._join_failed(f"couldn't start {joiner.program()}: {joiner.errorString()}")
-            elif code or joined < length - 2:  # FFmpeg stops at a part it can't read, and calls it a success
-                self._join_failed(f"FFmpeg only joined {joined:.0f} of {length:.0f} seconds\n{said}")
-            else:
-                self._deliver()
-        joiner = self._joiner = QProcess(self)
-        joiner.setWorkingDirectory(job.folder)
-        joiner.readyReadStandardOutput.connect(read)
-        joiner.finished.connect(ended)
-        joiner.errorOccurred.connect(lambda error: error == QProcess.ProcessError.FailedToStart and ended())
-        joiner.start(job.encoding.ffmpeg, [
+        self._joiner = QProcess(self)
+        self._joiner.setWorkingDirectory(job.folder)
+        self._joiner.readyReadStandardOutput.connect(self._show_joining)
+        self._joiner.finished.connect(self._joined)
+        self._joiner.errorOccurred.connect(self._joiner_error)
+        self._joiner.start(job.encoding.ffmpeg, [
             "-nostdin", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y", "-f", "concat",
             "-i", PARTS_LIST, "-c", "copy", "-movflags", "+faststart", JOINED])
+        self._show_joining()
+
+    def _show_joining(self) -> None:
+        for line in bytes(self._joiner.readAllStandardOutput()).decode().splitlines():
+            name, _, value = line.partition("=")
+            if name == "out_time_us" and value.isdigit():
+                self._joined_seconds = int(value) / 1e6
+        share = min(0.99, self._joined_seconds / max(1, self._seconds()))
+        self.progress.emit(f"Joining {count(len(self.job.parts), 'part')}: {int(share * 100)}%")
+
+    def _seconds(self) -> float:
+        """How long the parts are, together."""
+        return sum(part.frames for part in self.job.parts) / self.job.encoding.fps
+
+    def _joiner_error(self, error: QProcess.ProcessError) -> None:
+        if error == QProcess.ProcessError.FailedToStart:
+            why = f"couldn't start {self._joiner.program()}: {self._joiner.errorString()}"
+            self._joiner = None
+            self._join_failed(why)
+
+    def _joined(self, code: int) -> None:
+        self._show_joining()
+        said = bytes(self._joiner.readAllStandardError()).decode("utf-8", "replace").strip()[-1500:]
+        self._joiner = None
+        if self._ending:
+            self._finish(self._ending)
+        elif code or self._joined_seconds < self._seconds() - 2:  # it calls stopping at a part it can't read a success
+            self._join_failed(f"FFmpeg only joined {self._joined_seconds:.0f} of {self._seconds():.0f} seconds\n{said}")
+        else:
+            self._deliver()
 
     def _join_failed(self, why: str) -> None:
         self._finish(Status.FAILED, f"The clips are recorded, but {why}\nResume tries again. They're in {self.job.folder}")

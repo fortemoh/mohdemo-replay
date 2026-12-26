@@ -241,6 +241,7 @@ class Game(QObject):
                    "The game quit" + (f" with exit code {code}" if code else ""))
 
     def _gone(self, why: str) -> None:
+        self._poll()  # how far it got
         self._poller.stop()
         self._quitter.stop()
         self._ends = None

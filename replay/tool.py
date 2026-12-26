@@ -98,25 +98,30 @@ class Tool(QObject):
 
     indexed = Signal(int, int, list)  # how many demos of how many, [{"path", "error"}] for those that couldn't be
     failed = Signal(str)
+    ended = Signal()  # once closed
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
         self._program = self._folder = ""
         self._opened: Callable[[int], None] = lambda demos: None
-        self._process: QProcess | None = None
+        self._process = QProcess(self)
+        self._process.readyReadStandardOutput.connect(self._read)
+        self._process.finished.connect(self._quit)
+        self._process.errorOccurred.connect(self._error)
+        self._closed = False
         self._replies: dict[str, Callable[[dict], None]] = {}
         self._last_id = 0
         self._last_query = 0
 
     def open(self, program: str, folder: str, opened: Callable[[int], None]) -> None:
         """Lists and indexes the demos of folder. Opened again, it looks for what changed."""
-        if program != self._program:
-            self.close()
         self._program, self._folder, self._opened = program, folder, opened
-        if self._process:
+        if not self.running:
+            self._start()
+        elif self._process.program() == program:
             self._open()
         else:
-            self._start()
+            self._process.kill()  # the other starts once it's gone
 
     def query(self, chosen: Filter, listed: Callable[[Listing], None]) -> None:
         """Only the last query is answered."""
@@ -143,18 +148,15 @@ class Tool(QObject):
             self._request(partial(reply, demo), "clips", demo.path, *chosen.fields())
 
     def close(self) -> None:
-        if self._process:
-            process, self._process = self._process, None
-            self._replies.clear()
-            process.closeWriteChannel()  # it quits at the end of its input
+        self._closed = True
+        self._process.closeWriteChannel()  # it quits at the end of its input
+
+    @property
+    def running(self) -> bool:
+        return self._process.state() != QProcess.ProcessState.NotRunning
 
     def _start(self) -> None:
-        process = self._process = QProcess(self)
-        process.readyReadStandardOutput.connect(self._read)
-        process.finished.connect(lambda: self._quit(process))
-        process.errorOccurred.connect(
-            lambda error: error == QProcess.ProcessError.FailedToStart and self._quit(process))
-        process.start(self._program, ["serve"])
+        self._process.start(self._program, ["serve"])
         self._open()
 
     def _open(self) -> None:
@@ -162,7 +164,7 @@ class Tool(QObject):
 
     def _request(self, reply: Callable[[dict], None], request: str, *values: str) -> None:
         """reply gets the answer, or {"error"}, in the order of the requests."""
-        if not self._process:
+        if not self.running:
             self._start()
         self._last_id += 1
         self._replies[str(self._last_id)] = reply
@@ -171,7 +173,7 @@ class Tool(QObject):
         self._process.write(line.encode("utf-8", "surrogateescape") + b"\n")
 
     def _read(self) -> None:
-        while self._process and self._process.canReadLine():
+        while self._process.canReadLine():
             answer = json.loads(bytes(self._process.readLine()).decode("utf-8", "surrogateescape"))
             if answer.get("event") == "indexed":
                 self.indexed.emit(answer["done"], answer["total"], answer["failed"])
@@ -180,14 +182,20 @@ class Tool(QObject):
                 self.failed.emit(answer["error"])
             self._replies.pop(str(answer["id"]))(answer)
 
-    def _quit(self, process: QProcess) -> None:
-        process.deleteLater()
-        if process is not self._process:
-            return
-        said = bytes(process.readAllStandardError()).decode("utf-8", "replace").strip()
-        error = f"The demo tool quit: {said.splitlines()[-1] if said else process.errorString()}"
-        self._process = None
+    def _error(self, error: QProcess.ProcessError) -> None:
+        if error == QProcess.ProcessError.FailedToStart:
+            self._quit()
+
+    def _quit(self) -> None:
         replies, self._replies = self._replies, {}
+        if self._closed:
+            self.ended.emit()
+            return
+        if self._process.program() != self._program:
+            self._start()
+            return
+        said = bytes(self._process.readAllStandardError()).decode("utf-8", "replace").strip()
+        error = f"The demo tool quit: {said.splitlines()[-1] if said else self._process.errorString()}"
         self.failed.emit(error)
         for reply in replies.values():
             reply({"error": error})

@@ -25,7 +25,7 @@ TOOL = "mohdemo"  # next to the game
 
 
 class Window(QMainWindow):
-    closed = Signal()  # and the game and the videos have ended
+    closed = Signal()  # and all it ran has ended
 
     def __init__(self, settings: Settings):
         super().__init__()
@@ -85,8 +85,8 @@ class Window(QMainWindow):
         self.tool.indexed.connect(self._indexed)
         for part in (self.tool.failed, self.player.told, self.videos.told):
             part.connect(self.tell)
-        self.player.ended.connect(self._ended)
-        self.videos.ended.connect(self._ended)
+        for part in (self.tool, self.player, self.videos):
+            part.ended.connect(self._ended)
         self.filters.search.setFocus()
         self._show_counts()
 
@@ -275,5 +275,5 @@ class Window(QMainWindow):
             self._ended()
 
     def _ended(self) -> None:
-        if self._closing and not self.videos.recording and not self.player.playing:
+        if self._closing and not (self.tool.running or self.player.running or self.videos.running):
             self.closed.emit()

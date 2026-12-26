@@ -29,9 +29,9 @@ class Case(unittest.TestCase):
         self.home = tempfile.mkdtemp(prefix="mohreplay-test-")
         self.addCleanup(shutil.rmtree, self.home, ignore_errors=True)
         self.log = self.path("commands.log")
-        self.setenv(XDG_CONFIG_HOME=self.path("config"), XDG_CACHE_HOME=self.path("cache"), FAKE_LOG=self.log,
-                    TMPDIR=self.path("tmp"))
-        tempfile.tempdir = None  # reads TMPDIR again
+        self.setenv(XDG_CONFIG_HOME=self.path("config"), XDG_CACHE_HOME=self.path("cache"), FAKE_LOG=self.log)
+        tempfile.tempdir = self.path("tmp")
+        self.addCleanup(setattr, tempfile, "tempdir", None)
         for folder in ("bin", "files/main", "demos", "tmp", "config", "cache"):
             os.makedirs(self.path(folder))
         for name, fake in (("mohreloaded", "fake_game.py"), ("mohdemo", "fake_tool.py"), ("ffmpeg", "fake_ffmpeg.py")):

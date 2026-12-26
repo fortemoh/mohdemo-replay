@@ -33,7 +33,7 @@ class Player(QObject):
         self._live = 0  # clips played live, 0 when a demo is watched
 
     @property
-    def playing(self) -> bool:
+    def running(self) -> bool:
         return self._game is not None
 
     def watch(self, demo: str, clips: list[Clip]) -> None:

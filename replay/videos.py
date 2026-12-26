@@ -97,7 +97,7 @@ class Videos(QObject):
             self._recorder.pause()
 
     @property
-    def recording(self) -> bool:
+    def running(self) -> bool:
         return self._recorder is not None
 
     def update(self) -> None:
