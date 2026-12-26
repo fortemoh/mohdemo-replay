@@ -54,7 +54,9 @@ A filter field is `key=value`, repeatable: `killer`, `victim`, `recorder`,
 `search`, `weapon`, `level`, `rules`, `from` (`recorder`, `followed`,
 `unshown`), `great`, `short`. The tool owns its cache, indexes in parallel, one
 crash or bad demo never costs another its index, and an entry is fresh when size
-and mtime are both equal.
+and mtime are both equal. Each demo of a `query` also has `players`, `[[name, frags]]`,
+and `rules` can be `mixed`. A request that fails is answered `{"id","error"}`.
+Paths are the file system's bytes.
 
 ## The game
 
@@ -66,13 +68,19 @@ A clip list is a text file, a clip a line:
 
     <start msec> <end msec> <recorded|eyes|behind> <client or -1> <number or 0>
 
-With one, the game plays only the clips, in order, and pauses after the last.
+With one, the game plays only the clips, in order, and pauses after the last;
+`democlips <file> all` plays the whole demo, the clips only being where
+`democlip` goes. A clip with a client films them as it says. With -1, or without
+a list, it's whoever the demo shows, as two settings say: `cl_demoRecorderView`
+(`recorded`, `behind`) and `cl_demoFollowedView` (`recorded`, `behind`, `eyes`).
+Only `cl_demo.cpp` reads them; cgame asks `cgi.DemoView()`.
+
 `demovideo` records what plays; seeks and pauses aren't recorded. Any `clips` of
 several demos are one recording session per demo, in one game process.
 
 `demostate.json`, replaced atomically: `ack` (the last `demoack`), `demo`,
-`time`, `duration`, `paused`, `seeking`, `clip`, `recording`, `frames`, `error`
-(the last failure, in words). The app never reads the game's log.
+`time`, `duration`, `paused`, `seeking`, `clip` (from 1), `over` (the last clip
+has played), `recording`, `frames`, `error` (the last failure, in words). The app never reads the game's log.
 
 ## What is shown
 
