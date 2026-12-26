@@ -724,9 +724,11 @@ extern "C" {
     qboolean       CG_DemoShowsOther(void);
     qboolean       CG_DemoHides(const char *cmd);
     qboolean       CG_DemoHidesHudText(const char *text);
+    void           CG_DemoAim(float kick[2]); // Replay: cg_demoaim.c
     void           CG_FollowEyes_Init(void);
     entityState_t *CG_FollowEyes_Player(snapshot_t *snap, int client, const vec3_t origin);
     qboolean       CG_FollowEyes_OnTurret(const entityState_t *pl);
+    const entityState_t *CG_FollowEyes_Weapon(const snapshot_t *snap, const entityState_t *pl, dtiki_t **tikiOut);
     void           CG_FollowEyes_Snapshot(snapshot_t *snap);
     void           CG_FollowEyes_Shot(const vec3_t start, const vec3_t end);
     void           CG_FollowEyes_Blast(const vec3_t origin);
@@ -779,6 +781,7 @@ extern "C" {
     void BG_EvaluateTrajectory(const trajectory_t *tr, int atTime, const vec3_t base, vec3_t result);
     void CG_SetEntitySoundPosition(centity_t *cent);
     void CG_AddPacketEntities(void);
+    void CG_CalcEntityLerpPositions(centity_t *cent);
     void CG_Beam(centity_t *cent);
     void CG_AdjustPositionForMover(const vec3_t in, int moverNum, int fromTime, int toTime, vec3_t out);
 

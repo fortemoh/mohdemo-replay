@@ -661,13 +661,13 @@ static qboolean FE_IsClass(dtiki_t *tiki, const char *classname)
 
 /*
 ===============
-FE_FindWeapon
+CG_FollowEyes_Weapon
 
 The gun in the player's hands: an entity on one of them whose model is a weapon, or Spearhead's packed MG42
 (CarryableTurret, an item with no weapon type). Some servers show the holstered ones on their body too
 ===============
 */
-static const entityState_t *FE_FindWeapon(const snapshot_t *snap, const entityState_t *pl, dtiki_t **tikiOut)
+const entityState_t *CG_FollowEyes_Weapon(const snapshot_t *snap, const entityState_t *pl, dtiki_t **tikiOut)
 {
     dtiki_t *ptiki = cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex]);
     int      i;
@@ -1585,7 +1585,7 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
     ps->stats[STAT_INZOOM]          = ps->fov > 0 && ps->fov < 60 ? (int)ps->fov : 0;
 
     tiki    = NULL;
-    weapon  = FE_FindWeapon(snap, pl, &tiki);
+    weapon  = CG_FollowEyes_Weapon(snap, pl, &tiki);
     vmAnim  = -1;
     vmStart = 0;
 

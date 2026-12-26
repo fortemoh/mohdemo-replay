@@ -699,6 +699,7 @@ static int CG_CalcViewValues(void)
     cg.refdefViewAngles[2] += ps->fLeanAngle * 0.1;
 
     CG_ViewKick_Frame(kick);
+    CG_DemoAim(kick); // Replay:
     if (cg.snap->ps.stats[STAT_HEALTH] > 0) {
         VectorSubtract(cg.refdefViewAngles, cg.predicted_player_state.damage_angles, cg.refdefViewAngles);
         cg.refdefViewAngles[0] += kick[0];

@@ -50,6 +50,7 @@ typedef struct {
     int   time;
     int   seed;    // copied with the kick so guesses replay the same draws
     float recenter, minDecay, maxDecay;
+    byte  even;    // Replay: the middle of each draw
 } vkKick_t;
 
 typedef struct {
@@ -162,15 +163,19 @@ static void VK_Decay(vkKick_t *k, int time)
     }
 }
 
+static float VK_Draw(vkKick_t *k)
+{
+    if (k->even) return 0.5f;
+    return k == &s_drawn ? random() : Q_random(&k->seed); // replay speculative draws
+}
+
 // only server-timed kicks decay here
 static void VK_Add(vkKick_t *k, const vkParams_t *p, int time)
 {
-    int *seed = k == &s_drawn ? NULL : &k->seed; // replay speculative draws
-
-    if (seed) VK_Decay(k, time + VK_DELAY);
+    if (k != &s_drawn) VK_Decay(k, time + VK_DELAY);
 
     for (int i = 0; i < 2; i++) {
-        const float u = seed ? Q_random(seed) : random();
+        const float u = VK_Draw(k);
         const float v = p->min[i] + u * (p->max[i] - p->min[i]);
         k->kick[i] += i && p->pattern == 'V' ? k->kick[0] * v : v;
         if (p->pattern != 'T' && p->pattern != 'V') break;
@@ -178,8 +183,8 @@ static void VK_Add(vkKick_t *k, const vkParams_t *p, int time)
 
     if (fabsf(k->kick[0]) >= p->scatterPitchMax) {
         const qboolean high = k->kick[0] >= p->scatterPitchMax;
-        const double   x    = (seed ? Q_random(seed) : random()) - 0.5;
-        const double   y    = (seed ? Q_random(seed) : random()) - 0.5;
+        const double   x    = VK_Draw(k) - 0.5;
+        const double   y    = VK_Draw(k) - 0.5;
         k->kick[0] += x * (high ? -0.5 : 0.5);
         k->kick[1] += y * 7.0;
     }
@@ -653,6 +658,16 @@ void CG_ViewKick_Eyes(float eye[2])
     VK_Decay(&k, (int)at);
     eye[0] += k.kick[0] - vk.draw[0];
     eye[1] += k.kick[1] - vk.draw[1];
+}
+
+// Replay: the kick at a time of a weapon that kicked at others, in order
+void CG_ViewKick_At(const vkParams_t *p, const int *kicks, int numKicks, int time, float out[2])
+{
+    vkKick_t k = {.even = 1};
+
+    for (int i = 0; i < numKicks && kicks[i] <= time; i++) VK_Add(&k, p, kicks[i] - VK_DELAY);
+    VK_Decay(&k, time);
+    memcpy(out, k.kick, sizeof(k.kick));
 }
 
 void CG_ViewKick_Event(const vkParams_t *p)

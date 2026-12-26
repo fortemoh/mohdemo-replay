@@ -116,15 +116,15 @@ the same clips but where the old one is known to be wrong, over real demos.
 
 ## Left to do: the view
 
-The cameras, the hits, the hidden messages and the health and ammo are done. In this
-order, each usable without the next:
+The cameras, the hits, the hidden messages, the health and ammo and the crosshair are
+done. In this order, each usable without the next:
 
-1. **Crosshair**, from the weapon file's `viewkick` and spread.
-2. **Scope** for a player the demo doesn't show: a sniper shot of 450 units or more
+1. **Scope** for a player the demo doesn't show: a sniper shot of 450 units or more
    that goes within 0.52 degrees of their aim, or of 900 or more. Right for 90% of
-   666 sniper kills whose scope the demo tells (over 1000 units alone: 78%).
-3. Clip numbers, skins (`cg_followedModel`, `cg_followedGermanModel`), `cl_censor`.
-4. **Doors** by a player the demo doesn't show, where the recorder can't see them:
+   666 sniper kills whose scope the demo tells (over 1000 units alone: 78%). With one,
+   `CG_DemoScatter` has to know, so that the crosshair is right on the shot.
+2. Clip numbers, skins (`cg_followedModel`, `cg_followedGermanModel`), `cl_censor`.
+3. **Doors** by a player the demo doesn't show, where the recorder can't see them:
    they aren't in the snapshots, and leave a hole in the wall.
 
 How the view works: `CG_DemoView_Snapshot` rewrites each snapshot that isn't shown as
@@ -133,7 +133,7 @@ the playerstate has no one's number (`ENTITYNUM_NONE`), so that everyone is draw
 heard as another. `CL_HudPlayerState()` is the one the HUD is of. Health the demo
 doesn't have is `DEMO_NO_HEALTH`.
 
-`demoView_t` also has `gunTime`; `CL_DemoClipNumber()` is there for 3.
+`demoView_t` also has `gunTime`; `CL_DemoClipNumber()` is there for 2.
 
 Known: recording 1080p with a fast encoder is slower than the old project (16 s
 against 6 s for a 15 s clip); the HUD's counts of the alive can be wrong after a

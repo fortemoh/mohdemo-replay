@@ -43,6 +43,7 @@ void CG_ViewKick_Configure(int init);
 void CG_ViewKick_Event(const vkParams_t *p);
 void CG_ViewKick_Transition(const snapshot_t *snap);
 void CG_ViewKick_Eyes(float eye[2]);
+void CG_ViewKick_At(const vkParams_t *p, const int *kicks, int numKicks, int time, float out[2]); // Replay:
 // once per frame, applied to the view while alive (pitch, yaw)
 void CG_ViewKick_Frame(float out[2]);
 
