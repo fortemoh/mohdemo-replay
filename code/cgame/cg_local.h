@@ -719,7 +719,11 @@ extern "C" {
     //
     extern cvar_t *cg_spectatefirstperson;
     void           CG_DemoJump(void); // Replay: cg_demojump.c
+    void           CG_DemoView_Snapshot(snapshot_t *snap); // Replay: cg_demoview.c
+    void           CG_DemoView_Camera(void);
     void           CG_FollowEyes_Init(void);
+    entityState_t *CG_FollowEyes_Player(snapshot_t *snap, int client, const vec3_t origin);
+    qboolean       CG_FollowEyes_OnTurret(const entityState_t *pl);
     void           CG_FollowEyes_Snapshot(snapshot_t *snap);
     void           CG_FollowEyes_Shot(const vec3_t start, const vec3_t end);
     void           CG_FollowEyes_Blast(const vec3_t origin);

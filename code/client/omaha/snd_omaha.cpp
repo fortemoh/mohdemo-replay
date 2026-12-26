@@ -674,7 +674,9 @@ static qboolean S_OMAHA_IsLocalEntity(int iEntNum)
     }
 
     localNum = -1;
-    if (cl.snap.valid) {
+    if (clc.demoplaying) {
+        localNum = s_iListenerNumber; // Replay: whoever is shown, not always the recorder
+    } else if (cl.snap.valid) {
         localNum = cl.snap.ps.clientNum;
     } else if (s_iListenerNumber >= 0) {
         localNum = s_iListenerNumber;

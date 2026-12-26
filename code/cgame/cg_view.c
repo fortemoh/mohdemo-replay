@@ -731,6 +731,8 @@ static int CG_CalcViewValues(void)
         CG_OffsetThirdPersonView();
     }
 
+    CG_DemoView_Camera(); // Replay:
+
     // if we are in a camera view, we take our audio cues directly from the camera
     if (ps->pm_flags & PMF_CAMERA_VIEW) {
         // Set the aural position to that of the camera

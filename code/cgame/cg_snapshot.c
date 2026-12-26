@@ -399,6 +399,7 @@ static snapshot_t *CG_ReadNextSnapshot(void)
 
         // if it succeeded, return
         if (r) {
+            CG_DemoView_Snapshot(dest); // Replay:
             // Added in Reloaded
             //  a followed player watched through their eyes on any server (cg_spectatefirstperson)
             CG_FollowEyes_Snapshot(dest);

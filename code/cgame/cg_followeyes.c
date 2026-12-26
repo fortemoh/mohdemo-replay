@@ -94,7 +94,7 @@ typedef struct {
 static struct {
     int      follow;     // the player watched through their eyes in the last snapshot read, -1 none
     int      serverTime; // that snapshot's
-    entityState_t kept[2]; // them and the gun in their hands as in it, and how many that is
+    entityState_t kept[8]; // the player last seen and what they hold, and how many that is (see CG_FollowEyes_Player)
     int      numKept;
     int      weaponEnt; // the gun in their hands, and its animation
     feAnim_t weaponAnim;
@@ -174,7 +174,7 @@ void CG_FollowEyes_Shot(const vec3_t start, const vec3_t end)
 {
     feShot_t *shot;
 
-    if (!cg_spectatefirstperson || !cg_spectatefirstperson->integer) {
+    if (!cg.demoPlayback && (!cg_spectatefirstperson || !cg_spectatefirstperson->integer)) {
         return;
     }
 
@@ -196,7 +196,7 @@ void CG_FollowEyes_Blast(const vec3_t origin)
 {
     feShot_t *shot;
 
-    if (!cg_spectatefirstperson || !cg_spectatefirstperson->integer) {
+    if (!cg.demoPlayback && (!cg_spectatefirstperson || !cg_spectatefirstperson->integer)) {
         return;
     }
 
@@ -945,14 +945,14 @@ static void FE_HitFeedback(playerState_t *ps, const snapshot_t *snap, const enti
 
 /*
 ===============
-FE_OnTurret
+CG_FollowEyes_OnTurret
 
 A followed player on a turret: the flag servers set from Spearhead's code on (EF_PLAYER_ARTILLERY), or for
 Allied Assault's the upper body's newest animation, the turret's (global/mike_torso.st, TURRET_IDLE: it starts
 as they take the turret, and the next as they leave it)
 ===============
 */
-static qboolean FE_OnTurret(const entityState_t *pl)
+qboolean CG_FollowEyes_OnTurret(const entityState_t *pl)
 {
     const frameInfo_t *fi = NULL;
     const char        *name;
@@ -1065,7 +1065,7 @@ static void FE_TurretFire(entityState_t *turret, dtiki_t *tiki, int serverTime)
 ===============
 FE_Turret
 
-A followed player on a turret (see FE_OnTurret): the server shows them the turret's view model on their eyes
+A followed player on a turret (see CG_FollowEyes_OnTurret): the server shows them the turret's view model on their eyes
 instead of the turret (TurretGun::P_CreateViewModel: "<its model>_viewmodel.tik", playing the turret's
 animation, sent to them only, the turret left out of their snapshots), with the turret their item and a
 crosshair (Player::UpdateStats), and their view the turret's camera. The same made here from the turret in the
@@ -1255,6 +1255,76 @@ static void FE_Salt(snapshot_t *snap, int viewEnt)
 
 /*
 ===============
+CG_FollowEyes_Player
+
+The entity of a player watched. When the snapshot doesn't have it, it's put in as it last was, with what they
+hold: the camera behind them is in a wall or the floor, and sees nothing, or the recorder of a demo doesn't see
+them. origin is where they are then, if known. NULL when they haven't been seen
+===============
+*/
+entityState_t *CG_FollowEyes_Player(snapshot_t *snap, int client, const vec3_t origin)
+{
+    entityState_t *pl = NULL;
+    int            i, j;
+
+    for (i = 0; i < snap->numEntities; i++) {
+        if (snap->entities[i].number == client && snap->entities[i].eType == ET_PLAYER) {
+            pl = &snap->entities[i];
+            break;
+        }
+    }
+
+    if (pl) {
+        fe.kept[0] = *pl;
+        fe.numKept = 1;
+        for (i = 0; i < snap->numEntities && fe.numKept < (int)ARRAY_LEN(fe.kept); i++) {
+            if (snap->entities[i].parent == client) {
+                fe.kept[fe.numKept++] = snap->entities[i];
+            }
+        }
+        return pl;
+    }
+
+    if (!fe.numKept || fe.kept[0].number != client || snap->numEntities + fe.numKept > MAX_ENTITIES_IN_SNAPSHOT) {
+        fe.numKept = 0;
+        return NULL;
+    }
+
+    pl = &snap->entities[snap->numEntities];
+    for (i = 0; i < fe.numKept; i++) {
+        for (j = 0; j < snap->numEntities && snap->entities[j].number != fe.kept[i].number; j++) {}
+        // (one dropped since is where it lies)
+        if (j == snap->numEntities) {
+            snap->entities[snap->numEntities++] = fe.kept[i];
+        }
+    }
+    if (origin) {
+        VectorCopy(origin, pl->origin);
+    }
+    return pl;
+}
+
+/*
+===============
+FE_Wanted
+
+Whether to show the player followed in a snapshot through their eyes: in a demo, as it's to be shown
+===============
+*/
+static qboolean FE_Wanted(const snapshot_t *snap)
+{
+    demoView_t view;
+
+    if (!cg.demoPlayback) {
+        return cg_spectatefirstperson->integer != 0;
+    }
+
+    cgi.DemoView(snap->serverTime, &view);
+    return view.type == DEMOVIEW_EYES;
+}
+
+/*
+===============
 CG_FollowEyes_Snapshot
 
 Called for each snapshot read from the client, before the cgame uses it
@@ -1268,6 +1338,7 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
     float                vmStart;
     int                  follow, i, item, vmAnim, lastServerTime;
     qboolean             dead, newView;
+    const qboolean       wanted = FE_Wanted(snap);
 
     // A server of this code shows a follower the player's own view itself (g_spectatefollow_firstperson 1:
     // the snapshot under their number), with their ammo: one seen doing it is asked for the view set here
@@ -1284,12 +1355,12 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
         }
     }
 
-    if (cg_spectatefirstperson->integer) {
+    if (wanted) {
         FE_KeepTurrets(snap);
     }
 
     follow = -1;
-    if (cg_spectatefirstperson->integer && !fe.serverMode && (ps->pm_flags & PMF_SPECTATING)
+    if (wanted && !fe.serverMode && (ps->pm_flags & PMF_SPECTATING)
         && (ps->pm_flags & PMF_CAMERA_VIEW) && ps->clientNum == cg.clientNum
         // (not at the match's end, frozen too: the camera may be the map's, not the one behind them)
         && (~ps->pm_flags & (PMF_INTERMISSION | PMF_FROZEN))) {
@@ -1297,19 +1368,7 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
     }
 
     if (follow >= 0 && follow < MAX_CLIENTS && follow != cg.clientNum) {
-        for (i = 0; i < snap->numEntities; i++) {
-            if (snap->entities[i].number == follow && snap->entities[i].eType == ET_PLAYER) {
-                pl = &snap->entities[i];
-                break;
-            }
-        }
-
-        // not sent while the camera behind them is in a wall or the floor, and sees nothing: as they last were
-        if (!pl && follow == fe.follow && snap->numEntities + fe.numKept <= MAX_ENTITIES_IN_SNAPSHOT) {
-            VectorCopy(ps->origin, fe.kept[0].origin);
-            pl = memcpy(&snap->entities[snap->numEntities], fe.kept, fe.numKept * sizeof(entityState_t));
-            snap->numEntities += fe.numKept;
-        }
+        pl = CG_FollowEyes_Player(snap, follow, ps->origin);
 
         // another camera: the state sent isn't theirs (an entity's origin can come rounded to a quarter)
         if (pl && DistanceSquared(pl->origin, ps->origin) >= 1) {
@@ -1429,12 +1488,8 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
     vmAnim  = -1;
     vmStart = 0;
 
-    fe.kept[0] = *pl;
-    fe.numKept = 1;
     if (weapon) {
         const frameInfo_t *fi = NULL;
-
-        fe.kept[fe.numKept++] = *weapon;
 
         item = FE_ItemIndex(FE_ServerInitArg(tiki, "name"));
         if (item > 0) {
@@ -1550,7 +1605,7 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
     ps->iViewModelAnimChanged = fe.vmAnimChanged;
 
     // on a turret (last: it changes the snapshot's entities, pl among them)
-    if (FE_OnTurret(pl)) {
+    if (CG_FollowEyes_OnTurret(pl)) {
         vec3_t eye;
 
         VectorCopy(pl->origin, eye);
