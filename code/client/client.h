@@ -92,7 +92,9 @@ typedef struct {
 // the parseEntities array must be large enough to hold PACKET_BACKUP frames of
 // entities, so that when a delta compressed message arives from the server
 // it can be un-deltad from the original
-#define	MAX_PARSE_ENTITIES	2048
+// Fixed: 2048 held 18 frames of a busy server (111 entities), and with a lagging connection it deltas from
+// ones up to 28 old: these snapshots were dropped
+#define	MAX_PARSE_ENTITIES	8192
 
 extern int g_console_field_width;
 extern int g_console_charWidth;
