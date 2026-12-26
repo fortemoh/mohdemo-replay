@@ -216,12 +216,13 @@ bool DemoPlanner::IsSame(const DemoPlayer& a, const DemoPlayer& b) const
     return (a.client >= 0 && a.client == b.client) || (!names[a.name].empty() && names[a.name] == names[b.name]);
 }
 
-// team kills, grenade kills and the deaths of the player shown aren't
+// deaths by no one, team kills, grenade kills and the deaths of the player shown aren't
 bool DemoPlanner::IsFrag(const DemoKill& kill) const
 {
     const DemoWatch *shown = LastAt(demo.watches, &DemoWatch::time, kill.time);
 
-    return !kill.teamKill && kill.weapon != DemoWeapon::Grenade && !(shown && IsSame(shown->player, kill.victim));
+    return kill.killer.name && !kill.teamKill && kill.weapon != DemoWeapon::Grenade
+        && !(shown && IsSame(shown->player, kill.victim));
 }
 
 bool DemoPlanner::IsStreak(const DemoKill& kill) const

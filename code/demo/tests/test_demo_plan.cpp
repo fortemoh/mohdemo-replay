@@ -124,6 +124,7 @@ static void TestFrags()
     AddKill(index, 60000, FOE, RECORDER);                          // they follow their mate now
     AddKill(index, 70000, OTHER, MATE);
     AddKill(index, 80000, MATE, FOE);
+    AddKill(index, 90000, NOBODY, FOE);
     CHECK_EQUAL(Frags(index), "0 4 6 ");
 }
 
