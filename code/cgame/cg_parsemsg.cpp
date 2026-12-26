@@ -865,6 +865,15 @@ static void CG_MakeBulletTracer(
     bullet_tracer->bIgnoreEntities = bIgnoreEntities;
 }
 
+// Replay: drops the tracers and impacts read for the next frame
+void CG_ClearBulletEffects()
+{
+    bullet_tracer_bullets_count = 0;
+    bullet_tracers_count        = 0;
+    wall_impact_count           = 0;
+    flesh_impact_count          = 0;
+}
+
 void CG_AddBulletTracers()
 {
     int i;

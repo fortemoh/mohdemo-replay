@@ -76,6 +76,7 @@ extern "C" {
         demoViewType_t type;
         int            client;
         int            jumps; // counts the jumps in time: what goes on over time starts again at each
+        int            gunTime; // when the view model's animation then began
     } demoView_t;
 
     // Replay: a shot, as the demo's index has it (code/demo/demo_index.h), with server times

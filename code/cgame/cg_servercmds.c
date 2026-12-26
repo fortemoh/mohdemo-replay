@@ -354,6 +354,11 @@ static void CG_ServerCommand(qboolean modelOnly)
         return;
     }
 
+    // Replay: what was told and played in the time jumped over
+    if (cg.demoJumped && (strstr(cmd, "print") || !strcmp(cmd, "stufftext"))) {
+        return;
+    }
+
     if (!strcmp(cmd, "print") || !strcmp(cmd, "hudprint")) {
         cgi.Printf("%s", cgi.Argv(1));
         if (!strcmp(cmd, "hudprint")) {

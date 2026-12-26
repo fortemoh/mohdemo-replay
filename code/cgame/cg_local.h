@@ -235,6 +235,11 @@ extern "C" {
         int clientNum;
 
         qboolean demoPlayback;
+
+        // Replay: jumps in time (cg_demojump.c)
+        int      demoJumps;   // demoView_t's, at the last frame
+        qboolean demoJumped;  // this frame comes after one
+        int      demoGunTime; // when the view model's animation began, at the last one
         qboolean levelShot; // taking a level menu screenshot
 
         // there are only one or two snapshot_t that are relevent at a time
@@ -713,6 +718,7 @@ extern "C" {
     // cg_followeyes.c (Added in Reloaded)
     //
     extern cvar_t *cg_spectatefirstperson;
+    void           CG_DemoJump(void); // Replay: cg_demojump.c
     void           CG_FollowEyes_Init(void);
     void           CG_FollowEyes_Snapshot(snapshot_t *snap);
     void           CG_FollowEyes_Shot(const vec3_t start, const vec3_t end);
@@ -1003,6 +1009,7 @@ qboolean CG_LightStyleColor(int style, int realtime, vec4_t color, qboolean clam
     void CG_BodyFallSound(centity_t *ent, refEntity_t *pREnt, float volume);
     void CG_InitializeSpecialEffectsManager();
     void CG_AddPendingEffects();
+    void CG_ClearPendingEffects(); // Replay:
 
     //
     // cg_swipe.cpp

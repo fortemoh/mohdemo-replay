@@ -448,6 +448,18 @@ void CG_AddPendingEffects()
     }
 }
 
+// Replay: drops the parts of effects still to come
+void CG_ClearPendingEffects()
+{
+    sfxManager.ClearPendingEffects();
+}
+
+void ClientSpecialEffectsManager::ClearPendingEffects()
+{
+    CancelEventsOfType(EV_SFX_EffectDelay);
+    m_iNumPendingEvents = 0;
+}
+
 void ClientSpecialEffectsManager::ContinueEffectExecution(Event *ev)
 {
     Vector norm;

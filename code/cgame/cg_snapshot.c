@@ -219,6 +219,9 @@ static void CG_TransitionSnapshot(qboolean differentServer)
     cg.snap  = cg.nextSnap;
     // Added
     cg_prevSnapTime = oldFrame->serverTime;
+    if (cg.demoJumped) {
+        cg_prevSnapTime = cg.snap->serverTime; // Replay: as in the first snapshot
+    }
 
     // FAKK: Commented out to make our stuff work
     // cg_entities[ cg.snap->ps.clientNum ].interpolate = qfalse;

@@ -899,6 +899,8 @@ void CG_DrawActiveFrame(int serverTime, int frameTime, stereoFrame_t stereoView,
     // clear all the render lists
     cgi.R_ClearScene();
 
+    CG_DemoJump(); // Replay:
+
     // set up cg.snap and possibly cg.nextSnap
     CG_ProcessSnapshots();
 

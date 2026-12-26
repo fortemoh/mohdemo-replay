@@ -30,6 +30,7 @@ extern "C" {
 #endif
 
     void CG_AddBulletTracers();
+    void CG_ClearBulletEffects(); // Replay:
     void CG_AddBulletImpacts();
     void CG_InitCGMessageAPI(clientGameExport_t *cge);
 
