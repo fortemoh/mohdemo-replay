@@ -19,8 +19,6 @@ CONFIG = os.path.join("configs", "omconfig.cfg")
 BINDS = {"PAUSE": "demopause", "LEFTARROW": "demoskip -5", "RIGHTARROW": "demoskip 5",
          "UPARROW": "democlip next", "DOWNARROW": "democlip prev",
          "PGUP": "demoround next", "PGDN": "demoround prev"}
-RECORDER_VIEWS = {"eyes": "0", "behind": "1"}
-FOLLOWED_VIEWS = {"recorded": "0", "behind": "1", "eyes": "2"}
 
 
 def look_cvars(look: Look, blur: bool) -> dict[str, str]:
@@ -29,8 +27,8 @@ def look_cvars(look: Look, blur: bool) -> dict[str, str]:
              "cg_forceModel": str(int(look.force_models)), "dm_playermodel": "allied_airborne",
              "dm_playergermanmodel": "german_winter_1",
              "cg_followedModel": look.allies_skin, "cg_followedGermanModel": look.axis_skin,
-             "cg_recordercamera": RECORDER_VIEWS.get(look.recorder_camera, "0"),
-             "cg_followcamera": FOLLOWED_VIEWS.get(look.followed_camera, "1"),
+             "cl_demoRecorderView": "behind" if look.recorder_camera == "behind" else "recorded",
+             "cl_demoFollowedView": look.followed_camera,
              "cl_censor": " ".join(look.censor_words.replace(",", " ").split()) if look.censor else ""}
     if blur:
         cvars |= {"r_temporal": "1", "r_motionBlur": "1", "r_motionBlurShutter": "1", "r_motionBlurFps": "0",

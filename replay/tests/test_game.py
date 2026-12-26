@@ -115,9 +115,9 @@ class GameTest(Case):
     def test_look(self):
         cvars = look_cvars(Look(recorder_camera="behind", followed_camera="eyes", viewmodel=False, axis_skin="german_x",
                                 censor_words="one, two"), True)
-        self.assertEqual([cvars[name] for name in ("cg_recordercamera", "cg_followcamera", "cg_drawviewmodel",
+        self.assertEqual([cvars[name] for name in ("cl_demoRecorderView", "cl_demoFollowedView", "cg_drawviewmodel",
                                                    "cg_followedGermanModel", "cl_censor", "r_motionBlur")],
-                         ["1", "2", "0", "german_x", "one two", "1"])
+                         ["behind", "eyes", "0", "german_x", "one two", "1"])
         self.assertEqual(look_cvars(Look(censor=False), False)["cl_censor"], "")
         self.assertIn("democlip next", BINDS["UPARROW"])
 
