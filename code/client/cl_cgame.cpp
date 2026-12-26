@@ -247,7 +247,8 @@ qboolean	CL_GetSnapshot( int snapshotNumber, snapshot_t *snapshot ) {
 		s1 = &cl.parseEntities[(clSnap->parseEntitiesNum + i) & (MAX_PARSE_ENTITIES - 1)];
 		pnum = s1->parent;
 
-		if (pnum == ENTITYNUM_NONE) {
+		// (or one out of range, from a broken message)
+		if (pnum == ENTITYNUM_NONE || pnum < 0 || pnum >= MAX_ENTITIES_IN_SNAPSHOT) {
 			parents[s1->number] = -2;
 		} else {
 			if (parents[pnum] == -2) {
