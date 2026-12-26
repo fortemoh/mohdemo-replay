@@ -144,6 +144,11 @@ static void CL_DemoJump(int time)
     }
 }
 
+bool CL_DemoSeeking(void)
+{
+    return clc.demoplaying && demo.seek >= 0;
+}
+
 static int CL_DemoTime(void)
 {
     if (demo.seek >= 0) {

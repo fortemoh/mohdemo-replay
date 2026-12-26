@@ -37,6 +37,8 @@ void CL_DemoMessage(void);
 void CL_DemoStopped(void);
 // CL_ClearState for a gamestate in the middle of a demo
 void CL_DemoClearState(void);
+// what's read isn't shown nor played
+bool CL_DemoSeeking(void);
 
 // the number the clip playing is to be shown with, 0 for none
 int CL_DemoClipNumber(void);

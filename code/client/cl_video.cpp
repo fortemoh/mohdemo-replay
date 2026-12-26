@@ -307,11 +307,14 @@ std::string CL_VideoStop(void)
     if (error.empty() && video.written != video.frames) {
         error = va("%d of %d frames were lost.", video.frames - video.written, video.frames);
     }
+    if (error.empty() && !video.frames) {
+        error = "Nothing played.";
+    }
     if (error.empty()) {
         error = CL_VideoAddSound();
         if (!error.empty()) {
             remove(video.path.c_str());
-            error += " Its pictures are in " + video.picturePath + ".";
+            error += "\nIts pictures are in " + video.picturePath + ".";
         }
     } else {
         remove(video.picturePath.c_str());

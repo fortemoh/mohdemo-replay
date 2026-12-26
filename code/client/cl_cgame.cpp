@@ -598,12 +598,22 @@ sfxHandle_t CL_RegisterSound( const char *sample, qboolean streamed ) {
 	return S_RegisterSound( sample, streamed, qfalse );
 }
 
+// Replay: no sounds of the time a demo goes over
+static void CL_StartSound(const vec3_t origin, int entnum, int entchannel, sfxHandle_t sfxHandle, float volume, float min_dist, float pitch, float maxDist, int streamed) {
+	if (!CL_DemoSeeking()) {
+		S_StartSound(origin, entnum, entchannel, sfxHandle, volume, min_dist, pitch, maxDist, streamed);
+	}
+}
+
 /*
 ====================
 CL_StartLocalSound
 ====================
 */
 void CL_StartLocalSound(const char* soundName, qboolean forceLoad) {
+	if (CL_DemoSeeking()) {	// Replay:
+		return;
+	}
 	S_StartLocalSound(soundName, qfalse );
 }
 
@@ -718,7 +728,7 @@ void CL_InitCGameDLL( clientGameImport_t *cgi, clientGameExport_t **cge ) {
 	cgi->R_GetLightingForSmoke			= re.GetLightingForSmoke;
 	cgi->R_GatherLightSources			= re.R_GatherLightSources;
 
-	cgi->S_StartSound					= S_StartSound;
+	cgi->S_StartSound					= CL_StartSound;	// Replay:
 	cgi->S_StartLocalSound				= CL_StartLocalSound;
 	cgi->S_StopSound					= S_StopSound;
 	cgi->S_AddLoopingSound				= S_AddLoopingSound;
