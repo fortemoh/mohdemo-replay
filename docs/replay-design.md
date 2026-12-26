@@ -129,3 +129,10 @@ In this order, each usable without the next:
    that goes within 0.52 degrees of their aim, or of 900 or more. Right for 90% of
    666 sniper kills whose scope the demo tells (over 1000 units alone: 78%).
 6. Clip numbers, skins (`cg_followedModel`, `cg_followedGermanModel`), `cl_censor`.
+
+`demoView_t` also has `gunTime`; `CL_DemoClipNumber()` is there for 6.
+
+Known: recording 1080p with a fast encoder is slower than the old project (16 s
+against 6 s for a 15 s clip); the HUD's counts of the alive can be wrong after a
+jump; "SLOW SERVER" can flash after a level change; memory grows 1.3 MB a demo.
+Never tried: macOS, Windows, the app on a real desktop.
