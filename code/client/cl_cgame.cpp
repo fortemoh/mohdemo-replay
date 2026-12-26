@@ -26,6 +26,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "cl_uimenus.h"
 #include "cl_uiextras.h"
 #include "cl_lagometer.h"
+#include "cl_demo.h"	// Replay:
+#include "cl_video.h"
 #include "cl_ui.h"
 #include "cl_uiradar.h"
 #include "../corepp/tiki.h"
@@ -781,6 +783,8 @@ void CL_InitCGameDLL( clientGameImport_t *cgi, clientGameExport_t **cge ) {
 	cgi->GetGameState				= CL_GetGameState;
 	cgi->GetSnapshot				= CL_GetSnapshot;
 	cgi->GetServerStartTime			= CL_GetServerStartTime;
+	cgi->DemoView					= CL_DemoView;	// Replay:
+	cgi->DemoShots					= CL_DemoShots;
 	cgi->SetTime					= CL_SetTime;
 	cgi->GetCurrentSnapshotNumber	= CL_GetCurrentSnapshotNumber;
 
@@ -859,7 +863,7 @@ void CL_InitCGameDLL( clientGameImport_t *cgi, clientGameExport_t **cge ) {
 	cgi->anim						= &cls.anim;
 	cgi->stopWatch					= &cls.stopwatch;
 	cgi->GetViewUserCmd				= CL_GetViewUserCmd;
-	cgi->GetRenderTimeFraction		= Com_RenderTimeFraction;
+	cgi->GetRenderTimeFraction		= CL_VideoRenderFraction;	// Replay:
 	cgi->GetUserCmdFrameTime		= CL_GetUserCmdFrameTime;
 	cgi->GetLiveUserCmd				= CL_GetLiveUserCmd;
 	cgi->CM_EntityString			= CM_EntityString;

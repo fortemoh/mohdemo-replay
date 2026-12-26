@@ -24,6 +24,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "client.h"
 #include "../server/server.h"
 #include "cl_lagometer.h"
+#include "cl_demo.h"	// Replay:
+#include "cl_video.h"
 #include "cl_effects.h"
 #include "cl_mouseturn.h"
 #include "cl_ui.h"
@@ -684,108 +686,8 @@ void CL_ReadDemoMessage( void ) {
 	clc.lastPacketTime = cls.realtime;
 	buf.readcount = 0;
 	CL_ParseServerMessage( &buf );
+	CL_DemoMessage();	// Replay:
 }
-
-/*
-====================
-CL_WalkDemoExt
-====================
-*/
-static void CL_WalkDemoExt(char *arg, char *name, int *demofile)
-{
-	int i = 0;
-	*demofile = 0;
-	while(demo_protocols[i])
-	{
-		Com_sprintf (name, MAX_OSPATH, "demos/%s.dm_%d", arg, demo_protocols[i]);
-		FS_FOpenFileRead( name, demofile, qtrue, qtrue );
-		if (*demofile)
-		{
-			Com_Printf("Demo file: %s\n", name);
-			break;
-		}
-		else
-			Com_Printf("Not found: %s\n", name);
-		i++;
-	}
-}
-
-/*
-====================
-CL_PlayDemo_f
-
-demo <demoname>
-
-====================
-*/
-void CL_PlayDemo_f( void ) {
-	char		name[MAX_OSPATH];
-	char		*arg, *ext_test;
-	int			protocol, i;
-	char		retry[MAX_OSPATH];
-
-	if (Cmd_Argc() != 2) {
-		Com_Printf ("playdemo <demoname>\n");
-		return;
-	}
-
-	// make sure a local server is killed
-	// 2 means don't force disconnect of local client
-	Cvar_Set( "sv_killserver", "2" );
-
-	CL_Disconnect();
-	CL_FlushMemory();	// as CL_Connect
-
-	// open the demo file
-	arg = Cmd_Argv(1);
-
-	// check for an extension .dm_?? (?? is protocol)
-	ext_test = arg + strlen(arg) - 6;
-	if ((strlen(arg) > 6) && (ext_test[0] == '.') && ((ext_test[1] == 'd') || (ext_test[1] == 'D')) && ((ext_test[2] == 'm') || (ext_test[2] == 'M')) && (ext_test[3] == '_'))
-	{
-		protocol = atoi(ext_test+4);
-		i=0;
-		while(demo_protocols[i])
-		{
-			if (demo_protocols[i] == protocol)
-				break;
-			i++;
-		}
-		if (demo_protocols[i])
-		{
-			Com_sprintf (name, sizeof(name), "demos/%s", arg);
-			FS_FOpenFileRead( name, &clc.demofile, qtrue, qtrue );
-		} else {
-			Com_Printf("Protocol %d not supported for demos\n", protocol);
-			Q_strncpyz(retry, arg, sizeof(retry));
-			retry[strlen(retry)-6] = 0;
-			CL_WalkDemoExt( retry, name, &clc.demofile );
-		}
-	} else {
-		CL_WalkDemoExt( arg, name, &clc.demofile );
-	}
-
-	if (!clc.demofile) {
-		Com_Error( ERR_DROP, "couldn't open %s", name);
-		return;
-	}
-	Q_strncpyz( clc.demoName, Cmd_Argv(1), sizeof( clc.demoName ) );
-
-    UI_CloseConsole();
-
-	clc.state = CA_CONNECTED;
-	clc.demoplaying = qtrue;
-	Q_strncpyz( clc.servername, Cmd_Argv(1), sizeof( clc.servername ) );
-
-	// read demo messages until connected
-	while ( clc.state >= CA_CONNECTED && clc.state < CA_PRIMED ) {
-		CL_ReadDemoMessage();
-	}
-	// don't get the first snapshot this frame, to prevent the long
-	// time from the gamestate load from messing causing a time skip
-	clc.firstDemoFrameSkipped = qfalse;
-}
-
 
 /*
 ==================
@@ -973,6 +875,7 @@ void CL_Disconnect() {
 	if ( clc.demorecording ) {
 		CL_StopRecord_f ();
 	}
+	CL_DemoStopped();	// Replay:
 
 	if (clc.download) {
 		FS_FCloseFile( clc.download );
@@ -2627,6 +2530,8 @@ void CL_Frame ( int msec ) {
 		}
 	}
 
+	msec = CL_DemoFrame( msec );	// Replay:
+
 	// save the msec before checking pause
 	cls.realFrametime = msec;
 
@@ -2684,6 +2589,7 @@ void CL_Frame ( int msec ) {
 
 	// update audio
 	S_Update();
+	CL_VideoTakeSound();	// Replay:
 
 #ifdef USE_DISCORD
 	CL_Discord_Frame();
@@ -3007,12 +2913,6 @@ qboolean CL_IsRendererLoaded(void) {
 	return re.Shutdown != NULL;
 }
 
-// Added: the renderer's video frames go nowhere (no demo video export: OpenMoHAA's AVI writer was a stub)
-static void CL_NoVideoFrame( const byte *buffer, int size ) {
-	(void)buffer;
-	(void)size;
-}
-
 /*
 ============
 CL_InitRef
@@ -3146,7 +3046,7 @@ void CL_InitRef( void ) {
     ri.Cvar_SetDescription = Cvar_SetDescription;
     ri.Cvar_VariableIntegerValue = Cvar_VariableIntegerValue;
 
-    ri.CL_WriteAVIVideoFrame = CL_NoVideoFrame; // Changed: no demo video export
+    ri.CL_WriteAVIVideoFrame = CL_VideoWriteFrame; // Replay:
 
     ri.IN_Init = IN_Init;
     ri.IN_Shutdown = IN_Shutdown;
@@ -3468,7 +3368,7 @@ void CL_Init( void ) {
 	Cmd_AddCommand ("vid_restart", CL_Vid_Restart_f);
 	Cmd_AddCommand ("disconnect", CL_Disconnect_f);
 	Cmd_AddCommand ("record", CL_Record_f);
-	Cmd_AddCommand ("demo", CL_PlayDemo_f);
+	CL_DemoInit();	// Replay:
 	Cmd_AddCommand ("stoprecord", CL_StopRecord_f);
 	Cmd_AddCommand ("connect", CL_Connect_f);
 	Cmd_AddCommand ("menuconnect", CL_MenuConnect_f);
@@ -3567,7 +3467,7 @@ void CL_Shutdown(const char* finalmsg, qboolean disconnect, qboolean quit) {
 	Cmd_RemoveCommand ("vid_restart");
 	Cmd_RemoveCommand ("disconnect");
 	Cmd_RemoveCommand ("record");
-	Cmd_RemoveCommand ("demo");
+	CL_DemoShutdown();	// Replay:
 	Cmd_RemoveCommand ("stoprecord");
 	Cmd_RemoveCommand ("connect");
 	Cmd_RemoveCommand ("localservers");

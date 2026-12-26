@@ -1,0 +1,46 @@
+/*
+===========================================================================
+Copyright (C) 2026 the OpenMoHAA team
+
+This file is part of OpenMoHAA source code.
+
+OpenMoHAA source code is free software; you can redistribute it
+and/or modify it under the terms of the GNU General Public License as
+published by the Free Software Foundation; either version 2 of the License,
+or (at your option) any later version.
+
+OpenMoHAA source code is distributed in the hope that it will be
+useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with OpenMoHAA source code; if not, write to the Free Software
+Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+===========================================================================
+*/
+
+// cl_demo.h: playing demos (cl_demo.cpp)
+
+#pragma once
+
+#include "client.h"
+
+void CL_DemoInit(void);
+void CL_DemoShutdown(void);
+
+// at the start of a client frame that lasts msec; returns how long it lasts in the game
+int  CL_DemoFrame(int msec);
+// after each message read from the demo
+void CL_DemoMessage(void);
+// the client disconnects
+void CL_DemoStopped(void);
+// CL_ClearState for a gamestate in the middle of a demo
+void CL_DemoClearState(void);
+
+// the number the clip playing is to be shown with, 0 for none
+int CL_DemoClipNumber(void);
+
+// cgame's
+void CL_DemoView(int serverTime, demoView_t *view);
+int  CL_DemoShots(int client, int startTime, int endTime, demoShotInfo_t *shots, int maxShots);

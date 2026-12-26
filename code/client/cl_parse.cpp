@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "cl_lagometer.h"
 #include "cl_uicomp.h"
 #include "cl_uimenus.h"
+#include "cl_demo.h"	// Replay:
 #include "cl_ui.h"
 #include "../qcommon/bg_compat.h"
 
@@ -554,7 +555,11 @@ void CL_ParseGamestate( msg_t *msg ) {
 	}
 
 	// wipe local client state
-	CL_ClearState();
+	if ( clc.demoplaying ) {
+		CL_DemoClearState();	// Replay:
+	} else {
+		CL_ClearState();
+	}
 
 	// a gamestate always marks a server command sequence
 	clc.serverCommandSequence = MSG_ReadLong( msg );
