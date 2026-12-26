@@ -39,28 +39,34 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <fstream>
 #include <sstream>
 
-struct DemoClip {
+// who is filmed when a clip doesn't say: "recorded" (as the demo has it), "behind" or "eyes"
+static cvar_t *cl_demoRecorderView; // while the recorder plays
+static cvar_t *cl_demoFollowedView; // while they spectate someone
+
+struct ListedClip {
     int            start  = 0;
     int            end    = 0;
     demoViewType_t view   = DEMOVIEW_RECORDED;
-    int            client = -1;
+    int            client = -1; // whoever the demo shows
     int            number = 0;
 };
 
 static struct {
-    std::string           name; // as given to the demo command
-    std::string           path;
-    DemoIndex             index;
-    int                   startTime; // server time of the first snapshot, 0 when not read yet
-    int                   seek = -1; // the time sought, -1 for none
-    bool                  landed;    // on it, in the last frame
-    int                   jumps;
-    bool                  paused;
-    std::vector<DemoClip> clips; // empty to play all of it
-    size_t                clip;  // the one playing
-    int                   gunTimes[PACKET_BACKUP]; // when the view model's animation of each snapshot kept began
-    int                   ack;
-    std::string           error;
+    std::string             name; // as given to the demo command
+    std::string             path;
+    DemoIndex               index;
+    int                     startTime; // server time of the first snapshot, 0 when not read yet
+    int                     seek = -1; // the time sought, -1 for none
+    bool                    landed;    // on it, in the last frame
+    int                     jumps;
+    bool                    paused;
+    bool                    over;      // it has played, or its last clip
+    std::vector<ListedClip> clips;     // in order
+    bool                    clipsOnly; // or all of the demo plays
+    size_t                  clip;      // the last one that began
+    int                     gunTimes[PACKET_BACKUP]; // when the view model's animation of each snapshot kept began
+    int                     ack;
+    std::string             error;
 } demo;
 
 static void CL_DemoFail(const std::string& error)
@@ -131,6 +137,7 @@ To a time of the demo: read ahead to in the next frames (CL_DemoSeek)
 */
 static void CL_DemoJump(int time)
 {
+    demo.over = false;
     demo.seek = std::clamp(time, 0, std::max(demo.index.duration - 1, 0));
     if (clc.state == CA_ACTIVE && demo.startTime + demo.seek < cl.serverTime) {
         CL_DemoRestart();
@@ -203,7 +210,10 @@ static int CL_DemoPlayOn(int time)
             return -1;
         }
     }
-    if (demo.clips.empty()) {
+    if (!demo.clipsOnly) {
+        while (demo.clip + 1 < demo.clips.size() && demo.clips[demo.clip + 1].start <= time - demo.startTime) {
+            demo.clip++;
+        }
         return time;
     }
 
@@ -223,6 +233,7 @@ static int CL_DemoPlayOn(int time)
 
     if (last) {
         demo.paused = true;
+        demo.over   = true;
         CL_DemoStopVideo();
     } else {
         demo.clip++;
@@ -243,9 +254,8 @@ static int CL_DemoAdvance(int msec)
     const bool recording = CL_VideoFile()[0] != 0;
     int        time      = cl.serverTime;
 
-    if (recording) {
-        msec = CL_VideoFrameMsec();
-    }
+    // a slow frame doesn't skip a part of the demo
+    msec = recording ? CL_VideoFrameMsec() : std::min(msec, 100);
     if (demo.landed) {
         // cgame ran the commands of the time gone over as it drew the last frame: the HUD, drawn before, has them now
         demo.landed = false;
@@ -299,12 +309,13 @@ static void CL_DemoWriteState(void)
     static int         writtenTime, writtenAt;
     std::ostringstream state;
     const int          time = clc.demoplaying ? CL_DemoTime() : 0;
+    const bool         clip = clc.demoplaying && !demo.clips.empty() && time >= demo.clips[demo.clip].start;
 
     state << "\"ack\": " << demo.ack << ", \"demo\": " << CL_DemoJson(clc.demoplaying ? demo.name : "")
           << ", \"duration\": " << (clc.demoplaying ? demo.index.duration : 0) << std::boolalpha
           << ", \"paused\": " << (clc.demoplaying && demo.paused)
           << ", \"seeking\": " << (clc.demoplaying && demo.seek >= 0)
-          << ", \"clip\": " << (clc.demoplaying && !demo.clips.empty() ? demo.clip + 1 : 0)
+          << ", \"clip\": " << (clip ? demo.clip + 1 : 0) << ", \"over\": " << demo.over
           << ", \"recording\": " << CL_DemoJson(CL_VideoFile()) << ", \"frames\": " << CL_VideoFrames()
           << ", \"error\": " << CL_DemoJson(demo.error);
 
@@ -372,6 +383,7 @@ void CL_DemoStopped(void)
     } else if (!demo.startTime) {
         CL_DemoFail("There's nothing to play in " + demo.path);
     }
+    demo.over = true;
 }
 
 void CL_DemoClearState(void)
@@ -389,7 +401,29 @@ void CL_DemoClearState(void)
 
 int CL_DemoClipNumber(void)
 {
-    return demo.clips.empty() ? 0 : demo.clips[demo.clip].number;
+    return demo.clipsOnly ? demo.clips[demo.clip].number : 0;
+}
+
+static bool CL_DemoReadView(const std::string& name, demoViewType_t *view)
+{
+    if (name == "behind") {
+        *view = DEMOVIEW_BEHIND;
+    } else if (name == "eyes") {
+        *view = DEMOVIEW_EYES;
+    } else {
+        *view = DEMOVIEW_RECORDED;
+        return name == "recorded";
+    }
+    return true;
+}
+
+// the player a snapshot shows, whom the recorder follows when it isn't them, or -1
+static int CL_DemoShown(const playerState_t& ps)
+{
+    if (ps.clientNum != clc.clientNum || !(ps.pm_flags & PMF_SPECTATING)) {
+        return ps.clientNum;
+    }
+    return ps.pm_flags & PMF_CAMERA_VIEW ? ps.stats[STAT_INFOCLIENT] : -1;
 }
 
 void CL_DemoView(int serverTime, demoView_t *view)
@@ -402,10 +436,16 @@ void CL_DemoView(int serverTime, demoView_t *view)
 
         if (snap.valid && snap.messageNum == number && snap.serverTime <= serverTime) {
             view->gunTime = demo.gunTimes[number & PACKET_MASK];
+            view->client  = CL_DemoShown(snap.ps);
             break;
         }
     }
-    if (demo.clips.empty()) {
+    if (view->client >= 0) {
+        CL_DemoReadView(
+            (view->client == clc.clientNum ? cl_demoRecorderView : cl_demoFollowedView)->string, &view->type
+        );
+    }
+    if (!demo.clipsOnly) {
         return;
     }
     // past the end of a clip that the next goes on from, it's the next's
@@ -413,8 +453,10 @@ void CL_DemoView(int serverTime, demoView_t *view)
            && serverTime - demo.startTime >= demo.clips[i].end) {
         i++;
     }
-    view->type   = demo.clips[i].view;
-    view->client = demo.clips[i].client;
+    if (demo.clips[i].client >= 0) {
+        view->type   = demo.clips[i].view;
+        view->client = demo.clips[i].client;
+    }
 }
 
 int CL_DemoShots(int client, int startTime, int endTime, demoShotInfo_t *shots, int maxShots)
@@ -471,10 +513,12 @@ static bool CL_DemoOpen(const char *name)
             demo.path  = path;
             demo.index = Demo_BuildIndex([file](void *buffer, int len) { return (int)FS_Read(buffer, len, file); });
             demo.clips.clear();
-            demo.clip   = 0;
-            demo.seek   = -1;
-            demo.landed = false;
-            demo.paused = false;
+            demo.clipsOnly = false;
+            demo.clip      = 0;
+            demo.seek      = -1;
+            demo.landed    = false;
+            demo.paused    = false;
+            demo.over      = false;
             FS_FCloseFile(file);
             return true;
         }
@@ -495,17 +539,15 @@ static void CL_Demo_f(void)
     }
 }
 
-// a time the user goes to: with clips, in the first one that isn't over then
+// a time the user goes to: when only clips play, in the first one that isn't over then
 static void CL_DemoGo(int time)
 {
-    if (!demo.clips.empty()) {
-        demo.clip = 0;
-        while (demo.clip + 1 < demo.clips.size() && demo.clips[demo.clip].end <= time) {
-            demo.clip++;
-        }
-        time = std::max(time, demo.clips[demo.clip].start);
+    demo.clip = 0;
+    while (demo.clip + 1 < demo.clips.size()
+           && (demo.clipsOnly ? demo.clips[demo.clip].end : demo.clips[demo.clip + 1].start) <= time) {
+        demo.clip++;
     }
-    CL_DemoJump(time);
+    CL_DemoJump(demo.clipsOnly ? std::max(time, demo.clips[demo.clip].start) : time);
 }
 
 // seconds, or minutes:seconds
@@ -597,19 +639,13 @@ static void CL_DemoRound_f(void)
     }
 }
 
-static bool CL_DemoReadClip(const std::string& line, DemoClip& clip)
+static bool CL_DemoReadClip(const std::string& line, ListedClip& clip)
 {
     std::istringstream in(line);
     std::string        view;
 
-    if (!(in >> clip.start >> clip.end >> view >> clip.client >> clip.number) || clip.end <= clip.start) {
-        return false;
-    }
-    if (view == "eyes" || view == "behind") {
-        clip.view = view == "eyes" ? DEMOVIEW_EYES : DEMOVIEW_BEHIND;
-        return clip.client >= 0 && clip.client < MAX_CLIENTS;
-    }
-    return view == "recorded";
+    return in >> clip.start >> clip.end >> view >> clip.client >> clip.number && clip.start < clip.end
+        && clip.client < MAX_CLIENTS && CL_DemoReadView(view, &clip.view);
 }
 
 static bool CL_DemoReadClips(const char *name)
@@ -623,7 +659,7 @@ static bool CL_DemoReadClips(const char *name)
 
     std::istringstream    in(text);
     std::string           line;
-    std::vector<DemoClip> clips;
+    std::vector<ListedClip> clips;
     bool                  good = true;
 
     FS_FreeFile(text);
@@ -641,24 +677,44 @@ static bool CL_DemoReadClips(const char *name)
 
 static void CL_DemoClips_f(void)
 {
-    if (Cmd_Argc() != 2) {
-        Com_Printf("democlips <file>: plays only the clips a file lists, all of the demo when it's empty\n");
-    } else if (CL_DemoPlaying() && CL_DemoReadClips(Cmd_Argv(1)) && !demo.clips.empty()) {
-        demo.paused = false;
-        CL_DemoJump(demo.clips[0].start);
+    const bool all = !Q_stricmp(Cmd_Argv(2), "all");
+
+    if (Cmd_Argc() != (all ? 3 : 2)) {
+        Com_Printf("democlips <file> [all]: plays only the clips a file lists, or all of the demo\n");
+        return;
+    }
+    if (!CL_DemoPlaying() || !CL_DemoReadClips(Cmd_Argv(1))) {
+        return;
+    }
+    demo.clipsOnly = !all && !demo.clips.empty();
+    demo.paused    = false;
+    demo.over      = false;
+    if (demo.clipsOnly) {
+        CL_DemoGo(0);
     }
 }
 
+// to the start of the next clip, or of the last one that began over a second ago
 static void CL_DemoClip_f(void)
 {
-    const int way = CL_DemoWay();
+    const int way  = CL_DemoWay();
+    const int time = CL_DemoTime();
+    int       to   = way > 0 ? -1 : 0;
 
     if (!way || !CL_DemoPlaying() || demo.clips.empty()) {
         return;
     }
-    demo.clip   = std::clamp((int)demo.clip + way, 0, (int)demo.clips.size() - 1);
-    demo.paused = false;
-    CL_DemoJump(demo.clips[demo.clip].start);
+    for (int i = 0; i < (int)demo.clips.size(); i++) {
+        const int start = demo.clips[i].start;
+
+        if (way > 0 ? to < 0 && start > time : start < time - 1000) {
+            to = i;
+        }
+    }
+    if (to >= 0) {
+        demo.paused = false;
+        CL_DemoGo(demo.clips[to].start);
+    }
 }
 
 static void CL_DemoVideo_f(void)
@@ -702,6 +758,8 @@ void CL_DemoInit(void)
     for (const auto& command : cl_demoCommands) {
         Cmd_AddCommand(command.name, command.function);
     }
+    cl_demoRecorderView = Cvar_Get("cl_demoRecorderView", "recorded", CVAR_ARCHIVE);
+    cl_demoFollowedView = Cvar_Get("cl_demoFollowedView", "recorded", CVAR_ARCHIVE);
     CL_VideoInit();
 }
 

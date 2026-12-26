@@ -100,6 +100,7 @@ extern char **environ;
 static cvar_t *cl_videoFps;
 static cvar_t *cl_videoFFmpeg;
 static cvar_t *cl_videoOptions;
+static cvar_t *cl_videoSoundOptions;
 
 static struct {
     std::string       file; // in the game's folder, "" when not recording
@@ -123,10 +124,11 @@ void CL_VideoInit(void)
     cl_videoFps = Cvar_Get("cl_videoFps", "60", CVAR_ARCHIVE);
     Cvar_CheckRange(cl_videoFps, 1, 1000, qtrue);
     cl_videoFFmpeg = Cvar_Get("cl_videoFFmpeg", "ffmpeg", CVAR_ARCHIVE | CVAR_PROTECTED);
-    // how it encodes the pictures
+    // how it encodes the pictures and the sound
     cl_videoOptions = Cvar_Get(
         "cl_videoOptions", "-c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p", CVAR_ARCHIVE | CVAR_PROTECTED
     );
+    cl_videoSoundOptions = Cvar_Get("cl_videoSoundOptions", "-c:a aac -b:a 192k", CVAR_ARCHIVE | CVAR_PROTECTED);
 }
 
 // runs FFmpeg reading input, which is closed here
@@ -152,6 +154,16 @@ static std::string CL_VideoRun(const std::vector<std::string>& args, int input)
     posix_spawn_file_actions_destroy(&files);
     close(input);
     return error ? va("Couldn't run %s: %s", argv[0], strerror(error)) : "";
+}
+
+static void CL_VideoAddOptions(std::vector<std::string>& args, const cvar_t *options)
+{
+    std::istringstream in(options->string);
+    std::string        option;
+
+    while (in >> std::quoted(option)) {
+        args.push_back(option);
+    }
 }
 
 // waits for FFmpeg to end; how it failed is told with the last of what it said
@@ -183,13 +195,9 @@ static std::string CL_VideoRunEncoder(void)
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-video_size", va("%dx%d", video.width, video.height),
         "-framerate", std::to_string(video.fps), "-i", "pipe:0"
     };
-    std::istringstream options(cl_videoOptions->string);
-    std::string        option, error;
-    int                ends[2];
+    int ends[2];
 
-    while (options >> std::quoted(option)) {
-        args.push_back(option);
-    }
+    CL_VideoAddOptions(args, cl_videoOptions);
     args.push_back(video.picturePath);
 
     if (pipe(ends)) {
@@ -216,12 +224,14 @@ static std::string CL_VideoAddSound(void)
     const int input = dup(fileno(video.sound));
     lseek(input, 0, SEEK_SET);
 
-    const std::string error = CL_VideoRun(
-        {"-i", video.picturePath, "-f", "f32le", "-ar", std::to_string(video.rate), "-ac",
-         std::to_string(video.channels), "-i", "pipe:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ac", "2",
-         "-movflags", "+faststart", video.path},
-        input
-    );
+    std::vector<std::string> args = {
+        "-i", video.picturePath, "-f", "f32le", "-ar", std::to_string(video.rate), "-ac",
+        std::to_string(video.channels), "-i", "pipe:0", "-c:v", "copy", "-ac", "2", "-movflags", "+faststart"
+    };
+    CL_VideoAddOptions(args, cl_videoSoundOptions);
+    args.push_back(video.path);
+
+    const std::string error = CL_VideoRun(args, input);
     return error.empty() ? CL_VideoWait() : error;
 }
 
