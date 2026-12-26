@@ -12,6 +12,7 @@ from .text import about, count, demo_name
 
 PARTS_LIST = "parts.txt"
 JOINED = "joined.mp4"
+SNAPSHOT = 50  # msec between two: a clip ends up to one early
 
 
 class Recorder(QObject):
@@ -117,7 +118,7 @@ class Recorder(QObject):
         self._game = Game(self._exe, self._files, cvars, self.job.folder, self)
         self._game.advanced.connect(self._advanced)
         self._game.over.connect(self._over)
-        self._game.failed.connect(self._clip_failed)
+        self._game.failed.connect(self._failed)
         self._game.exited.connect(self._exited)
         self._game.start()
         self.progress.emit("Starting the game…")
@@ -132,8 +133,11 @@ class Recorder(QObject):
         if self._ending:
             return
         self._watchdog.start(self.STALL)
-        self._clip = min(max(self._clip, self.job.done + state.clip - 1), self._end - 1)
+        self._reach(state)
         self.progress.emit(self._how_far(self._recorded() + state.frames * 1000 // self.job.encoding.fps))
+
+    def _reach(self, state: State) -> None:
+        self._clip = min(max(self._clip, self.job.done + state.clip - 1), self._end - 1)
 
     def _over(self, state: State) -> None:
         """A part is made: all the clips asked for, or up to where it was paused."""
@@ -142,18 +146,27 @@ class Recorder(QObject):
             self._clip_failed("FFmpeg didn't write the video")
             return
         job.parts.append(Part(os.path.basename(self._file()), state.frames))
-        reached = min(job.done + max(state.clip - 1, 0), self._end) if self._ending else self._end
-        if reached < self._end and state.time >= job.clips[reached].end:
-            reached += 1
-        for clip in job.clips[job.done:reached]:
+        done, resume_at = self._end, 0
+        if self._ending and not state.over:
+            self._reach(state)
+            clip = job.clips[self._clip]
+            if state.time + SNAPSHOT < clip.end:
+                done, resume_at = self._clip, max(state.time, clip.start)
+            else:
+                done = self._clip + 1
+        for clip in job.clips[job.done:done]:
             clip.skipped = ""
-        job.done, job.resume_at = reached, max(state.time, job.clips[reached].start) if reached < self._end else 0
+        job.done, job.resume_at = done, resume_at
         self._left_out = 0
         self.kept.emit()
         if self._ending:
             self._finish(self._ending)
         else:
             self._next()
+
+    def _failed(self, why: str) -> None:
+        self._reach(self._game.state)
+        self._clip_failed(why)
 
     def _clip_failed(self, why: str) -> None:
         job, clip = self.job, self._clip

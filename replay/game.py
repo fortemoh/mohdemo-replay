@@ -91,7 +91,7 @@ class Game(QObject):
         self._ack = 0
         self._plays = 0
         self._demo = ""  # the name of the one played
-        self._loaded: list[str] | None = None  # what to send once it's loaded
+        self._then: list[str] | None = None  # what to send once the demo is loaded
         self._ends: Callable[[State], bool] | None = None  # whether what plays is over
         self._why: str | None = None  # it was made to quit
         self._terminated = False
@@ -127,15 +127,15 @@ class Game(QObject):
         self._plays += 1
         self._demo = f"d{self._plays}"
         os.symlink(demo, os.path.join(self._main, "demos", f"{self._demo}.dm3"))
-        self._loaded = [self._clip_list(clips, whole), *([f"demovideo {video}"] if video else [])]
+        self._then = [self._clip_list(clips, whole), *([f"demovideo {video}"] if video else [])]
         self._ends = ((lambda state: not state.recording) if video else
                       (lambda state: state.over and not whole))
         self._send(f"demo {self._demo}")
 
     def mark(self, clips: list[str]) -> None:
         """Changes where the keys go in the demo that plays whole."""
-        if self._loaded:
-            self._loaded = [self._clip_list(clips, True)]
+        if self._then:
+            self._then = [self._clip_list(clips, True)]
         elif self._ends:
             self._send(self._clip_list(clips, True))
 
@@ -179,7 +179,7 @@ class Game(QObject):
         with open(os.path.join(self._main, "autoexec.cfg"), "a", encoding="utf-8") as file:
             file.write("\n")
             for name, value in (self.cvars | {"com_pipefile": PIPE}).items():
-                file.write(f'set {name} "{value.replace('"', "")}"\n')
+                file.write('set {} "{}"\n'.format(name, value.replace('"', "")))
             file.writelines(f'bind {key} "{command}"\n' for key, command in BINDS.items())
 
     def _clip_list(self, clips: list[str], whole: bool) -> str:
@@ -216,7 +216,7 @@ class Game(QObject):
     def _poll(self) -> None:
         self._flush()
         try:
-            with open(os.path.join(self._main, "demostate.json"), encoding="utf-8") as file:
+            with open(os.path.join(self._main, "demostate.json"), encoding="utf-8", errors="replace") as file:
                 state = store.build(State, json.load(file))
         except FileNotFoundError:
             return
@@ -228,9 +228,9 @@ class Game(QObject):
         if state.error:
             self._ends = None
             self.failed.emit(state.error)
-        elif self._loaded:
+        elif self._then:
             if state.demo == self._demo and state.time > 0 and not state.seeking:
-                commands, self._loaded = self._loaded, None
+                commands, self._then = self._then, None
                 self._send(*commands)
         elif self._ends(state):
             self._ends = None
