@@ -156,12 +156,13 @@ static std::string CL_VideoRun(const std::vector<std::string>& args, int input)
     return error ? va("Couldn't run %s: %s", argv[0], strerror(error)) : "";
 }
 
+// separated by spaces, with ' around one that has some
 static void CL_VideoAddOptions(std::vector<std::string>& args, const cvar_t *options)
 {
     std::istringstream in(options->string);
     std::string        option;
 
-    while (in >> std::quoted(option)) {
+    while (in >> std::quoted(option, '\'')) {
         args.push_back(option);
     }
 }
@@ -181,8 +182,9 @@ static std::string CL_VideoWait(void)
     fseek(video.messages, 0, SEEK_END);
     fseek(video.messages, -std::min(ftell(video.messages), (long)sizeof(said)), SEEK_END);
 
-    const std::string last(said, fread(said, 1, sizeof(said), video.messages));
+    std::string last(said, fread(said, 1, sizeof(said), video.messages));
 
+    last.erase(last.find_last_not_of('\n') + 1);
     if (WIFSIGNALED(status)) {
         return va("FFmpeg was ended by signal %d. %s", WTERMSIG(status), last.c_str());
     }
