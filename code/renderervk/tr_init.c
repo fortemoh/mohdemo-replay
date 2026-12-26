@@ -272,7 +272,6 @@ cvar_t* r_ext_texture_filter_anisotropic;
 cvar_t* r_stereoEnabled;
 cvar_t* r_anaglyphMode;
 
-cvar_t* r_aviMotionJpegQuality;
 cvar_t* r_screenshotJpegQuality;
 
 cvar_t* r_developer;
@@ -1672,7 +1671,6 @@ void R_Register( void )
 
 	r_developer = ri.Cvar_Get("developer", "", 0);
     r_showSkeleton = ri.Cvar_Get("r_showSkeleton", "0", CVAR_CHEAT);
-	r_aviMotionJpegQuality = ri.Cvar_Get("r_aviMotionJpegQuality", "90", CVAR_ARCHIVE);
     r_screenshotJpegQuality = ri.Cvar_Get("r_screenshotJpegQuality", "90", CVAR_ARCHIVE);
 
 	ri.Cmd_AddCommand( "ter_crater", R_TerrainCrater_f );

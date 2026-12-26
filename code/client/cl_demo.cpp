@@ -652,10 +652,10 @@ static bool CL_DemoReadClips(const char *name)
         return false;
     }
 
-    std::istringstream    in(text);
-    std::string           line;
+    std::istringstream      in(text);
+    std::string             line;
     std::vector<ListedClip> clips;
-    bool                  good = true;
+    bool                    good = true;
 
     FS_FreeFile(text);
     while (good && std::getline(in, line)) {

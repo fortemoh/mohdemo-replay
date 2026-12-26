@@ -371,7 +371,7 @@ float CL_VideoRenderFraction(void)
 
 void CL_VideoTakeFrame(void)
 {
-    re.TakeVideoFrame(video.width, video.height, NULL, NULL, qfalse);
+    re.TakeVideoFrame(video.width, video.height);
     video.frames++;
     video.taking = true;
 }

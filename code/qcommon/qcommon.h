@@ -1218,9 +1218,6 @@ void S_ClearSoundBuffer( void );
 
 float *get_camera_offset( qboolean *lookactive, qboolean *resetview );
 
-// AVI files have the start of pixel lines 4 byte-aligned
-#define AVI_LINE_PADDING 4
-
 //
 // server interface
 //
