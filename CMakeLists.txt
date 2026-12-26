@@ -68,6 +68,7 @@ include(libraries/all)
 
 include(version)
 
+include(demo)
 include(server)
 include(renderer_vulkan)
 include(client)

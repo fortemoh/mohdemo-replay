@@ -3183,11 +3183,12 @@ void MSG_ReadDeltaEntity( msg_t *msg, entityState_t *from, entityState_t *to,
 	entityStateFields = MSG_GetEntityStateFields(numFields);
 	lc = MSG_ReadByte(msg);
 
-	// su44: trying to find the cause of "unrecognized entity field type" error.
-	// Number of changed fields (lc) should never be larger than total field count....
-	if(numFields < lc) {
-		Com_Error( ERR_DROP, "MSG_ReadDeltaEntity: number of changed fields (%i) is higher than total field count (%zu)\n",
-			lc, numFields);
+	// a broken message, or its end (-1): the caller sees it was read past its end
+	if ( (size_t)lc > numFields ) {
+		msg->readcount = msg->cursize + 1;
+		*to = *from;
+		to->number = number;
+		return;
 	}
 
 	// shownet 2/3 will interleave with other printed info, -1 will
@@ -3878,7 +3879,11 @@ void MSG_ReadDeltaPlayerstate(msg_t *msg, playerState_t *from, playerState_t *to
     playerStateFields = MSG_GetPlayerStateFields(numFields);
 
 	lc = MSG_ReadByte(msg);
-	assert(lc <= numFields);
+	// a broken message, or its end (-1): the caller sees it was read past its end
+	if ( (size_t)lc > numFields ) {
+		msg->readcount = msg->cursize + 1;
+		return;
+	}
 	for ( i = 0, field = playerStateFields ; i < lc ; i++, field++ ) {
 		fromF = (int *)( (byte *)from + field->offset );
 		toF = (int *)( (byte *)to + field->offset );
