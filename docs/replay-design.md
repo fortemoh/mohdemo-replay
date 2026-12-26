@@ -25,8 +25,8 @@ results, one owner for each job, and as few changes to stock files as possible.
 
 | Piece | Files | Does |
 | --- | --- | --- |
-| Library | `code/demo/demo_index`, `demo_obituary`, `demo_plan` | reads a demo into events and shots; filters frags; plans clips |
-| Tool | `code/demo/demo_tool.cpp` (`mohdemo`) | keeps the index of the demo folders and answers the app |
+| Library | `code/demo/demo_index`, `demo_roster`, `demo_obituary`, `demo_plan` | reads a demo into events and shots; filters frags; plans clips |
+| Tool | `code/demo/demo_tool.cpp` (`mohdemo`), `demo_query`, `demo_cache` | keeps the index of the demo folders and answers the app |
 | Playback | `code/client/cl_demo.cpp` | seek, pause, clip list, state file |
 | Video | `code/client/cl_video.cpp` | frames and sound into FFmpeg |
 | View | `code/cgame/cg_demoview.c`, `cg_followeyes.c` | whose eyes or back, hits, hidden HUD |
@@ -38,23 +38,29 @@ the rounds and the shots. It knows nothing of filters.
 
 ## The tool, `mohdemo`
 
-`mohdemo index <demo>...` prints each index as JSON. `mohdemo serve` stays open
-for the app: a request is a line of tab-separated fields on stdin, an answer or
-event is a line of JSON on stdout. All text is UTF-8; names from demos are
-Latin-1 inside and converted once, here.
+`mohdemo index <demo>...` prints each index as JSON. `mohdemo serve [cache file]`
+stays open for the app, till its stdin closes: a request is a line of
+tab-separated fields on stdin, an answer or event is a line of JSON on stdout.
+All text is UTF-8; names from demos are Latin-1 inside and converted once, here.
+Paths are in the folder opened, as the file system has them.
 
 | Request | Answer |
 | --- | --- |
 | `open` id folder | `{"id","demos":n}`, then `{"event":"indexed","done","total","failed":[{"path","error"}]}` as it goes |
-| `query` id filter... | `{"id","demos":[{"path","date","duration","recorder","levels","rules","server","frags","length"}],"fraggers":[[name,frags]],"victims":[...],"recorders":[...]}` |
+| `query` id filter... | `{"id","demos":[{"path","date","duration","recorder","levels","rules","server","frags","length","players":[[name,frags]]}],"fraggers":[[name,frags]],"victims":[...],"recorders":[...]}` |
 | `clips` id path filter... | `{"id","clips":[{"start","end","view","client","frags":[{"time","killer","victim","weapon"}]}]}` |
 | `cancel` | stops indexing |
 
 A filter field is `key=value`, repeatable: `killer`, `victim`, `recorder`,
 `search`, `weapon`, `level`, `rules`, `from` (`recorder`, `followed`,
-`unshown`), `great`, `short`. The tool owns its cache, indexes in parallel, one
+`unshown`), `great`, `short`. A request that can't be answered gets
+`{"id","error"}`. `players` are those of a demo that the filter or the search
+found; `fraggers` and `victims` are to choose from, so whichever are chosen, and
+`recorders` are all of the folder's.
+
+The tool owns its cache (`~/.cache/mohdemo/indexes`), indexes in parallel, one
 crash or bad demo never costs another its index, and an entry is fresh when size
-and mtime are both equal.
+and mtime are both equal. `indexed` lists all that failed so far.
 
 ## The game
 
