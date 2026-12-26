@@ -1,0 +1,267 @@
+"""A game process: its throwaway home folder, its commands and what it reports."""
+
+import errno
+import json
+import os
+import shutil
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
+
+from . import store
+from .settings import Encoding, Look, config_path, parse_size
+
+PIPE = "replay_pipe"
+CONFIG = os.path.join("configs", "omconfig.cfg")
+# keys above 127 only: during a demo, the others run +buttons
+BINDS = {"PAUSE": "demopause", "LEFTARROW": "demoskip -5", "RIGHTARROW": "demoskip 5",
+         "UPARROW": "democlip next", "DOWNARROW": "democlip prev",
+         "PGUP": "demoround next", "PGDN": "demoround prev"}
+RECORDER_VIEWS = {"eyes": "0", "behind": "1"}
+FOLLOWED_VIEWS = {"recorded": "0", "behind": "1", "eyes": "2"}
+
+
+def look_cvars(look: Look, blur: bool) -> dict[str, str]:
+    """The game's settings for how demos look; blur is over all of a frame's time."""
+    cvars = {"cg_fov": "80", "r_uselod": "0", "cg_drawviewmodel": str(int(look.viewmodel)),
+             "cg_forceModel": str(int(look.force_models)), "dm_playermodel": "allied_airborne",
+             "dm_playergermanmodel": "german_winter_1",
+             "cg_followedModel": look.allies_skin, "cg_followedGermanModel": look.axis_skin,
+             "cg_recordercamera": RECORDER_VIEWS.get(look.recorder_camera, "0"),
+             "cg_followcamera": FOLLOWED_VIEWS.get(look.followed_camera, "1"),
+             "cl_censor": " ".join(look.censor_words.replace(",", " ").split()) if look.censor else ""}
+    if blur:
+        cvars |= {"r_temporal": "1", "r_motionBlur": "1", "r_motionBlurShutter": "1", "r_motionBlurFps": "0",
+                  "r_saturation": "1"}
+    return cvars
+
+
+def window_cvars(width: int = 1280, height: int = 720) -> dict[str, str]:
+    return {"r_fullscreen": "0", "r_mode": "-1", "r_customwidth": str(width), "r_customheight": str(height),
+            "r_swapInterval": "1", "com_maxfps": "0"}
+
+
+def video_cvars(encoding: Encoding) -> dict[str, str]:
+    return window_cvars(*(parse_size(encoding.size) or (1920, 1080))) | {
+        "r_swapInterval": "0", "s_loopback": str(int(encoding.sound)), "s_khz": "44", "s_volume": "1",
+        "cl_aviFrameRate": str(encoding.fps), "cl_aviFFmpeg": encoding.ffmpeg, "cl_aviPipeFormat": encoding.options()}
+
+
+@dataclass
+class State:
+    """demostate.json."""
+    ack: int = 0
+    demo: str = ""
+    time: int = 0
+    duration: int = 0
+    paused: bool = False
+    seeking: bool = False
+    clip: int = -1  # the one playing, from 0; how many there are after the last
+    recording: bool = False
+    frames: int = 0  # of the video being made, or the last one
+    error: str = ""
+
+
+class Game(QObject):
+    """Plays what play() is given, and tells how that goes: advanced, then over or
+    failed. exited comes once, when the process is over."""
+
+    advanced = Signal(State)
+    over = Signal(State)
+    failed = Signal(str)  # it couldn't play it, but goes on
+    exited = Signal(str)  # why, "" when stopped
+
+    POLL = 100  # msec
+    QUIT_WAIT = 5000  # msec given to quit, then to SIGTERM
+
+    def __init__(self, exe: str, files: str, cvars: dict[str, str], videos: str = "",
+                 parent: QObject | None = None):
+        """files: the folder with the game's. videos: the folder videos go to; with it,
+        the game has no window, and doesn't keep the settings changed in it."""
+        super().__init__(parent)
+        self.cvars = cvars
+        self.answered = False  # whether it ever took a command
+        self.state = State()
+        self._videos = videos
+        self._outbox: list[bytes] = []
+        self._ack = 0
+        self._plays = 0
+        self._demo = ""  # the name of the one played
+        self._loaded: list[str] | None = None  # what to send once it's loaded
+        self._ends: Callable[[State], bool] | None = None  # whether what plays is over
+        self._why: str | None = None  # it was made to quit
+        self._terminated = False
+        self._home = tempfile.mkdtemp(prefix="mohreplay-")
+        self._main = os.path.join(self._home, "main")
+        self._make_home()
+        self._poller = QTimer(self, interval=self.POLL, timeout=self._poll)
+        self._quitter = QTimer(self, interval=self.QUIT_WAIT, timeout=self._insist)
+        self._process = QProcess(self)
+        self._process.setStandardOutputFile(QProcess.nullDevice())
+        self._process.setStandardErrorFile(QProcess.nullDevice())
+        if videos:
+            environment = QProcessEnvironment.systemEnvironment()
+            environment.insert("SDL_VIDEO_DRIVER", "offscreen")
+            self._process.setProcessEnvironment(environment)
+        self._process.setWorkingDirectory(os.path.dirname(exe))
+        self._process.finished.connect(self._finished)
+        self._process.errorOccurred.connect(self._process_error)
+        forced = {"fs_basepath": files, "fs_homepath": self._home, "com_pipefile": PIPE, "cl_demoFiles": "1"} | cvars
+        self._forced = {name.lower() for name in forced}
+        self._arguments = [word for name, value in forced.items() for word in ("+set", name, value)]
+        self._exe = exe
+
+    @property
+    def stopping(self) -> bool:
+        return self._why is not None
+
+    def start(self) -> None:
+        self._process.start(self._exe, [*self._arguments, "+exec", "replay.cfg"])
+        self._poller.start()
+
+    def play(self, demo: str, clips: list[str], video: str = "", whole: bool = False) -> None:
+        """Plays the clips of a demo, recorded in <video>.mp4 if given, or with whole all
+        of the demo, the clips being where the keys go. The demo gets a name of its own, as
+        a file's can be any bytes, and what's in a command can't."""
+        self._plays += 1
+        self._demo = f"d{self._plays}"
+        os.symlink(demo, os.path.join(self._main, "demos", f"{self._demo}.dm3"))
+        self._loaded = [self._clip_list(clips, whole), *([f"demovideo {video}"] if video else [])]
+        self._ends = ((lambda state: not state.recording) if video else
+                      (lambda state: not whole and state.clip >= len(clips)))
+        self._send(f"demo {self._demo}")
+
+    def mark(self, clips: list[str]) -> None:
+        """Changes where the keys go in the demo that plays whole."""
+        if self._loaded:
+            self._loaded = [self._clip_list(clips, True)]
+        elif self._ends:
+            self._send(self._clip_list(clips, True))
+
+    def cut(self) -> None:
+        """Ends the video being recorded where it is; over tells where."""
+        self._send("demopause 1", "stopvideo")
+
+    def stop(self) -> None:
+        """Asks it to quit, then makes it."""
+        if not self.stopping:
+            self._leave("")
+            self._send("quit")
+
+    def kill(self, why: str) -> None:
+        self._leave(why)
+        self._process.kill()
+
+    def _leave(self, why: str) -> None:
+        self._why, self._ends = why, None
+        self._quitter.start()
+
+    def _insist(self) -> None:
+        if self._terminated:
+            self._process.kill()
+        else:
+            self._terminated = True
+            self._process.terminate()
+
+    def _make_home(self) -> None:
+        os.makedirs(os.path.join(self._main, "configs"))
+        os.mkdir(os.path.join(self._main, "demos"))
+        if self._videos:
+            os.symlink(self._videos, os.path.join(self._main, "videos"))
+        if os.path.isfile(config_path("omconfig.cfg")):
+            shutil.copyfile(config_path("omconfig.cfg"), os.path.join(self._main, CONFIG))
+        with open(os.path.join(self._main, "replay.cfg"), "w", encoding="ascii") as file:
+            file.writelines(f'bind {key} "{command}"\n' for key, command in BINDS.items())
+
+    def _clip_list(self, clips: list[str], whole: bool) -> str:
+        """The command that plays them."""
+        with open(os.path.join(self._main, f"{self._demo}.clips"), "w", encoding="ascii") as file:
+            file.writelines(clip + "\n" for clip in clips)
+        return f"democlips {self._demo}.clips" + (" all" if whole else "")
+
+    def _send(self, *commands: str) -> None:
+        """What it reports counts from once it has run these."""
+        self._ack += 1
+        self._outbox.append("".join(command + "\n" for command in (*commands, f"demoack {self._ack}")).encode("ascii"))
+        self._flush()
+
+    def _flush(self) -> None:
+        """Without ever waiting for the game, which opens its pipe when it's up."""
+        if not self._outbox:
+            return
+        try:
+            pipe = os.open(os.path.join(self._main, PIPE), os.O_WRONLY | os.O_NONBLOCK)
+        except OSError:
+            return
+        try:
+            while self._outbox:
+                os.write(pipe, self._outbox[0])  # all of it or none, as it's shorter than PIPE_BUF
+                del self._outbox[0]
+                self.answered = True
+        except OSError as error:
+            if error.errno not in (errno.EAGAIN, errno.EPIPE):
+                raise
+        finally:
+            os.close(pipe)
+
+    def _poll(self) -> None:
+        self._flush()
+        try:
+            with open(os.path.join(self._main, "demostate.json"), encoding="utf-8") as file:
+                state = store.build(State, json.load(file))
+        except FileNotFoundError:
+            return
+        if state == self.state:
+            return
+        self.state = state
+        if state.ack < self._ack or not self._ends:
+            return
+        if state.error:
+            self._ends = None
+            self.failed.emit(state.error)
+        elif self._loaded:
+            if state.demo == self._demo and state.time > 0 and not state.seeking:
+                commands, self._loaded = self._loaded, None
+                self._send(*commands)
+        elif self._ends(state):
+            self._ends = None
+            self.over.emit(state)
+        else:
+            self.advanced.emit(state)
+
+    def _process_error(self, error: QProcess.ProcessError) -> None:
+        if error == QProcess.ProcessError.FailedToStart:
+            self._gone(f"Couldn't start {self._exe}: {self._process.errorString()}")
+
+    def _finished(self, code: int, status: QProcess.ExitStatus) -> None:
+        crashed = status == QProcess.ExitStatus.CrashExit
+        self._gone(self._why if self.stopping else "The game crashed" if crashed else
+                   "The game quit" + (f" with exit code {code}" if code else ""))
+
+    def _gone(self, why: str) -> None:
+        self._poller.stop()
+        self._quitter.stop()
+        self._ends = None
+        if not self._videos:
+            self._keep_config()
+        shutil.rmtree(self._home, ignore_errors=True)
+        self.exited.emit(why)
+
+    def _keep_config(self) -> None:
+        """The settings changed in the game, for the next one. Not those forced here, nor
+        the keys, as they're set each time; and never in the game's own folder."""
+        def kept(line: str) -> bool:
+            words = line.lower().split(None, 2)
+            return not (len(words) > 1 and (words[0] == "bind" and words[1].upper() in BINDS
+                                            or words[0] in ("set", "seta") and words[1] in self._forced))
+        try:
+            with open(os.path.join(self._main, CONFIG), encoding="latin-1", newline="") as file:
+                text = "".join(line for line in file if kept(line))
+            os.makedirs(os.path.dirname(config_path("omconfig.cfg")), exist_ok=True)
+            with open(config_path("omconfig.cfg.new"), "w", encoding="latin-1", newline="") as file:
+                file.write(text)
+            os.replace(config_path("omconfig.cfg.new"), config_path("omconfig.cfg"))
+        except OSError:
+            pass  # it wrote none, or they can't be kept: the next game starts as this one did
