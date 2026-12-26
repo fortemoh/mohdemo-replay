@@ -1,0 +1,243 @@
+/*
+===========================================================================
+Copyright (C) 2026 the OpenMoHAA team
+
+This file is part of OpenMoHAA source code.
+
+OpenMoHAA source code is free software; you can redistribute it
+and/or modify it under the terms of the GNU General Public License as
+published by the Free Software Foundation; either version 2 of the License,
+or (at your option) any later version.
+
+OpenMoHAA source code is distributed in the hope that it will be
+useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with OpenMoHAA source code; if not, write to the Free Software
+Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+===========================================================================
+*/
+
+// The indexes kept, and what the app gets for a query
+
+#include "../demo_cache.h"
+#include "../demo_query.h"
+#include "demo_test.h"
+
+#include <filesystem>
+#include <fstream>
+#include <stdexcept>
+
+enum { NOBODY, PSTN, BOB, QUOTED };
+
+// pstn records, and kills Bob twice and the other once
+static DemoIndex Demo()
+{
+    DemoIndex index;
+    DemoKill  kill;
+
+    index.duration   = 600000;
+    index.names      = {"", "^1pstN", "Bob", "\"\xe9\\"};
+    index.recorder   = {0, PSTN};
+    index.serverInfo = "\\sv_fps\\20\\sv_hostname\\My server\\mapname\\obj/obj_team2";
+    index.levels     = {
+        {0, "obj/obj_team2", 0, 1000}
+    };
+    index.watches = {
+        {0, {0, PSTN}, false}
+    };
+    index.rounds = {
+        {0, 90000, "Axis win!"},
+        {95000}
+    };
+    for (const int time : {10000, 11000, 100000}) {
+        kill.time       = time;
+        kill.fightStart = time - 200;
+        kill.fightEnd   = time + 100;
+        kill.killer     = {0, PSTN};
+        kill.victim     = {time == 100000 ? 2 : 1, time == 100000 ? QUOTED : BOB};
+        kill.weapon     = DemoWeapon::Sniper;
+        kill.scope      = 300;
+        kill.speed      = 250;
+        index.kills.push_back(kill);
+    }
+    return index;
+}
+
+static void TestPacking()
+{
+    DemoIndex index = Demo();
+
+    index.duration        = INT32_MAX;
+    index.truncated       = true;
+    index.kills[2].time   = INT32_MAX;
+    index.kills[1].killer = {-1, NOBODY};
+    index.kills[1].idle   = 123456;
+    index.kills[1].level  = 63;
+
+    const std::string packed = Demo_PackIndex(index);
+    const DemoIndex   back   = Demo_UnpackIndex(packed);
+    CHECK(Demo_PackIndex(back) == packed);
+    CHECK_EQUAL(back.duration, INT32_MAX);
+    CHECK(back.truncated);
+    CHECK(back.names == index.names);
+    CHECK_EQUAL(back.levels[0].map, "obj/obj_team2");
+    CHECK_EQUAL(back.levels[0].defaultTicks, 1000);
+    CHECK_EQUAL(back.rounds[0].end, 90000);
+    CHECK_EQUAL(back.rounds[1].end, -1);
+    CHECK_EQUAL(back.kills[1].time, 11000);
+    CHECK_EQUAL(back.kills[1].fightStart, 10800);
+    CHECK_EQUAL(back.kills[1].killer.client, -1);
+    CHECK_EQUAL(back.kills[1].idle, 123456);
+    CHECK_EQUAL(back.kills[1].seen, -1);
+    CHECK_EQUAL(back.kills[1].level, 63);
+    CHECK_EQUAL(back.kills[2].time, INT32_MAX);
+    CHECK(back.kills[2].weapon == DemoWeapon::Sniper);
+    CHECK_EQUAL(Demo_PackIndex(Demo_UnpackIndex(Demo_PackIndex({}))), Demo_PackIndex({}));
+}
+
+static void TestCache(const std::filesystem::path& file)
+{
+    const std::string packed = Demo_PackIndex(Demo());
+
+    {
+        DemoCache cache(file);
+        DemoCache other(file); // of another tool
+
+        CHECK(!cache.Find("a.dm3", {1, 2}));
+        cache.Add("a.dm3", {1, 2}, "old");
+        cache.Add("a.dm3", {1, 3}, packed);
+        other.Add("b.dm3", {5, 6}, "b");
+        cache.Add("c.dm3", {7, 8}, "c");
+        CHECK(!cache.Find("a.dm3", {1, 2}));
+        CHECK_EQUAL(*cache.Find("a.dm3", {1, 3}), packed);
+    }
+
+    // stopped as it wrote the last one
+    std::filesystem::resize_file(file, std::filesystem::file_size(file) - 1);
+    {
+        DemoCache cache(file);
+
+        CHECK_EQUAL(*cache.Find("a.dm3", {1, 3}), packed);
+        CHECK(cache.Find("b.dm3", {5, 6}));
+        CHECK(!cache.Find("c.dm3", {7, 8}));
+        cache.Add("c.dm3", {7, 8}, "c");
+    }
+    CHECK_EQUAL(*DemoCache(file).Find("c.dm3", {7, 8}), "c");
+
+    // of another version
+    std::ofstream(file) << "mohdemo index 0\nsomething else";
+    CHECK(!DemoCache(file).Find("a.dm3", {1, 3}));
+    DemoCache(file).Add("a.dm3", {1, 3}, packed);
+    CHECK_EQUAL(*DemoCache(file).Find("a.dm3", {1, 3}), packed);
+
+    try {
+        DemoCache cache(file / "in a file");
+        CHECK(!"a cache that can't be written throws");
+    } catch (const std::system_error&) {}
+}
+
+static std::string Answer(const std::vector<std::string>& fields)
+{
+    const std::string              packed = Demo_PackIndex(Demo());
+    const std::vector<DemoEntry>   demos  = {
+        {"clan/some game.dm3", 1234, &packed},
+        {"not indexed.dm3",    1235, nullptr}
+    };
+    JsonObject answer;
+
+    Demo_AnswerQuery(answer, demos, Demo_ParseQuery(fields));
+    return answer.End();
+}
+
+static bool IsListed(const std::vector<std::string>& fields)
+{
+    return Answer(fields).find("\"demos\":[]") == std::string::npos;
+}
+
+static void TestQueries()
+{
+    CHECK_EQUAL(
+        Answer({}),
+        "{\"demos\":[{\"path\":\"clan/some game.dm3\",\"date\":1234,\"duration\":600000,\"recorder\":\"^1pstN\","
+        "\"levels\":[\"obj/obj_team2\"],\"rules\":\"default\",\"server\":\"My server\",\"frags\":3,\"length\":9600,"
+        "\"players\":[]}],\"fraggers\":[[\"^1pstN\",3]],\"victims\":[[\"Bob\",2],[\"\\\"\xc3\xa9\\\\\",1]],"
+        "\"recorders\":[[\"^1pstN\",1]]}"
+    );
+
+    // the players found, and still the others to choose
+    const std::string bobs = Answer({"victim=b*b"});
+    CHECK(bobs.find("\"frags\":2,\"length\":5300,\"players\":[[\"^1pstN\",2]]") != bobs.npos);
+    CHECK(bobs.find("\"victims\":[[\"Bob\",2],[") != bobs.npos);
+    const std::string found = Answer({"search=bob team2"});
+    CHECK(found.find("\"frags\":3,\"length\":9600,\"players\":[[\"Bob\",0]]") != found.npos);
+
+    CHECK(IsListed({"search=nothing", "search=CLAN game"}));
+    CHECK(!IsListed({"search=clan nothing"}));
+    CHECK(!IsListed({"search=dm3"}));
+    CHECK(IsListed({"recorder=x", "recorder=PST*"}));
+    CHECK(!IsListed({"recorder=bob"}));
+    CHECK(IsListed({"rules=default"}));
+    CHECK(!IsListed({"rules=realism"}));
+    CHECK(IsListed({"weapon=sniper", "from=recorder", "great=1", "level=obj/"}));
+    CHECK(!IsListed({"weapon=smg"}));
+    CHECK(!IsListed({"from=followed"}));
+    CHECK(!IsListed({"killer=bob"}));
+
+    for (const char *wrong : {"weapon=spoon", "from=nowhere", "color=red", "nothing"}) {
+        try {
+            Demo_ParseQuery({wrong});
+            CHECK(!"a filter that isn't known throws");
+        } catch (const std::invalid_argument&) {}
+    }
+}
+
+static void TestShortDemos()
+{
+    DemoIndex  index = Demo();
+    JsonObject listed, left, empty;
+
+    index.duration           = 299999;
+    const std::string packed = Demo_PackIndex(index);
+    index.kills.clear();
+    const std::string noFrags = Demo_PackIndex(index);
+
+    Demo_AnswerQuery(left, {{"a.dm3", 0, &packed}}, Demo_ParseQuery({}));
+    CHECK_EQUAL(left.End().find("{\"demos\":[],"), 0u);
+    Demo_AnswerQuery(listed, {{"a.dm3", 0, &packed}}, Demo_ParseQuery({"short=1"}));
+    CHECK_EQUAL(listed.End().find("{\"demos\":[{\"path\":\"a.dm3\""), 0u);
+    Demo_AnswerQuery(empty, {{"a.dm3", 0, &noFrags}}, Demo_ParseQuery({"short=1"}));
+    CHECK_EQUAL(empty.End().find("{\"demos\":[],"), 0u);
+}
+
+static void TestClips()
+{
+    JsonObject answer;
+
+    Demo_AnswerClips(answer, Demo(), Demo_ParseQuery({"victim=bob"}).filter);
+    CHECK_EQUAL(
+        answer.End(),
+        "{\"clips\":[{\"start\":7800,\"end\":13100,\"view\":\"recorded\",\"client\":-1,\"frags\":["
+        "{\"time\":10000,\"killer\":\"^1pstN\",\"victim\":\"Bob\",\"weapon\":\"sniper\"},"
+        "{\"time\":11000,\"killer\":\"^1pstN\",\"victim\":\"Bob\",\"weapon\":\"sniper\"}]}]}"
+    );
+}
+
+int main()
+{
+    std::string folder = (std::filesystem::temp_directory_path() / "test_demo_queryXXXXXX").string();
+
+    if (!mkdtemp(folder.data())) {
+        perror(folder.c_str());
+        return 1;
+    }
+    TestPacking();
+    TestCache(std::filesystem::path(folder) / "indexes");
+    TestQueries();
+    TestShortDemos();
+    TestClips();
+    std::filesystem::remove_all(folder);
+    return failedChecks ? 1 : 0;
+}

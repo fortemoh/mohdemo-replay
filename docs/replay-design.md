@@ -25,8 +25,8 @@ results, one owner for each job, and as few changes to stock files as possible.
 
 | Piece | Files | Does |
 | --- | --- | --- |
-| Library | `code/demo/demo_index`, `demo_obituary`, `demo_plan` | reads a demo into events and shots; filters frags; plans clips |
-| Tool | `code/demo/demo_tool.cpp` (`mohdemo`) | keeps the index of the demo folders and answers the app |
+| Library | `code/demo/demo_index`, `demo_roster`, `demo_obituary`, `demo_plan` | reads a demo into events and shots; filters frags; plans clips |
+| Tool | `code/demo/demo_tool.cpp` (`mohdemo`), `demo_query`, `demo_cache` | keeps the index of the demo folders and answers the app |
 | Playback | `code/client/cl_demo.cpp` | seek, pause, clip list, state file |
 | Video | `code/client/cl_video.cpp` | frames and sound into FFmpeg |
 | View | `code/cgame/cg_demoview.c`, `cg_followeyes.c` | whose eyes or back, hits, hidden HUD |
@@ -38,23 +38,29 @@ the rounds and the shots. It knows nothing of filters.
 
 ## The tool, `mohdemo`
 
-`mohdemo index <demo>...` prints each index as JSON. `mohdemo serve` stays open
-for the app: a request is a line of tab-separated fields on stdin, an answer or
-event is a line of JSON on stdout. All text is UTF-8; names from demos are
-Latin-1 inside and converted once, here.
+`mohdemo index <demo>...` prints each index as JSON. `mohdemo serve [cache file]`
+stays open for the app, till its stdin closes: a request is a line of
+tab-separated fields on stdin, an answer or event is a line of JSON on stdout.
+All text is UTF-8; names from demos are Latin-1 inside and converted once, here.
+Paths are in the folder opened, as the file system has them.
 
 | Request | Answer |
 | --- | --- |
 | `open` id folder | `{"id","demos":n}`, then `{"event":"indexed","done","total","failed":[{"path","error"}]}` as it goes |
-| `query` id filter... | `{"id","demos":[{"path","date","duration","recorder","levels","rules","server","frags","length"}],"fraggers":[[name,frags]],"victims":[...],"recorders":[...]}` |
+| `query` id filter... | `{"id","demos":[{"path","date","duration","recorder","levels","rules","server","frags","length","players":[[name,frags]]}],"fraggers":[[name,frags]],"victims":[...],"recorders":[...]}` |
 | `clips` id path filter... | `{"id","clips":[{"start","end","view","client","frags":[{"time","killer","victim","weapon"}]}]}` |
 | `cancel` | stops indexing |
 
 A filter field is `key=value`, repeatable: `killer`, `victim`, `recorder`,
 `search`, `weapon`, `level`, `rules`, `from` (`recorder`, `followed`,
-`unshown`), `great`, `short`. The tool owns its cache, indexes in parallel, one
+`unshown`), `great`, `short`. A request that can't be answered gets
+`{"id","error"}`. `players` are those of a demo that the filter or the search
+found; `fraggers` and `victims` are to choose from, so whichever are chosen, and
+`recorders` are all of the folder's. `rules` can be `mixed`.
+
+The tool owns its cache (`~/.cache/mohdemo/indexes`), indexes in parallel, one
 crash or bad demo never costs another its index, and an entry is fresh when size
-and mtime are both equal.
+and mtime are both equal. `indexed` lists all that failed so far.
 
 ## The game
 
@@ -66,13 +72,19 @@ A clip list is a text file, a clip a line:
 
     <start msec> <end msec> <recorded|eyes|behind> <client or -1> <number or 0>
 
-With one, the game plays only the clips, in order, and pauses after the last.
+With one, the game plays only the clips, in order, and pauses after the last;
+`democlips <file> all` plays the whole demo, the clips only being where
+`democlip` goes. A clip with a client films them as it says. With -1, or without
+a list, it's whoever the demo shows, as two settings say: `cl_demoRecorderView`
+(`recorded`, `behind`) and `cl_demoFollowedView` (`recorded`, `behind`, `eyes`).
+Only `cl_demo.cpp` reads them; cgame asks `cgi.DemoView()`.
+
 `demovideo` records what plays; seeks and pauses aren't recorded. Any `clips` of
 several demos are one recording session per demo, in one game process.
 
 `demostate.json`, replaced atomically: `ack` (the last `demoack`), `demo`,
-`time`, `duration`, `paused`, `seeking`, `clip`, `recording`, `frames`, `error`
-(the last failure, in words). The app never reads the game's log.
+`time`, `duration`, `paused`, `seeking`, `clip` (from 1), `over` (the last clip
+has played), `recording`, `frames`, `error` (the last failure, in words). The app never reads the game's log.
 
 ## What is shown
 
@@ -99,3 +111,21 @@ plans), the old index's migration.
 
 The old project, built next to this one, is the reference: the same events, and
 the same clips but where the old one is known to be wrong, over real demos.
+
+## Left to do: the view
+
+In this order, each usable without the next:
+
+1. **Cameras.** `cg_followeyes.c` films any client `cgi.DemoView()` names, not only
+   the one followed; one override in `CG_CalcViewValues` for behind. When the
+   player is missing from a snapshot, keep them as they last were.
+2. **Hits.** `FE_HitFeedback` as it is for players followed; for one the demo
+   doesn't show, a hit is their pain sound (`CHAN_DIALOG_SECONDARY`), 76 with a
+   large bullet's blood on them, 23 with a small one's, else 10.
+3. **Hidden messages**, health and ammo: one filter in the client, one check in the
+   HUD.
+4. **Crosshair**, from the weapon file's `viewkick` and spread.
+5. **Scope** for a player the demo doesn't show: a sniper shot of 450 units or more
+   that goes within 0.52 degrees of their aim, or of 900 or more. Right for 90% of
+   666 sniper kills whose scope the demo tells (over 1000 units alone: 78%).
+6. Clip numbers, skins (`cg_followedModel`, `cg_followedGermanModel`), `cl_censor`.
