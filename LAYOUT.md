@@ -5,6 +5,7 @@
 | code/                | OpenMoHAA source code                                            |
 | code/cgame           | Client game code                                                 |
 | code/client          | Client (network stuff, snapshots, etc)                           |
+| code/demo            | What happens in demos, their frags and clips; the mohdemo tool   |
 | code/game            | Server game code (game logic stuff, etc)                         |
 | code/gamespy         | Gamespy SDK                                                      |
 | code/null            | Null redirector (used by the OpenMoHAA Dedicated Server)         |
