@@ -72,6 +72,14 @@ cvar_t *cg_spectatefirstperson;
 #define FE_MAX_SHOTS 32
 #define FE_SHOT_TIME 300 // ms
 
+// what a hit takes of someone whose health a demo doesn't have: it's told by the pain the server plays on them,
+// and the blood in the same message tells how much (of hits whose health is known, 20 to 25 with a small bullet's
+// and 64 to 85 with a large one's; with none it's mostly a fall)
+#define FE_MAX_BLOOD   16
+#define FE_BLOOD_SMALL 23
+#define FE_BLOOD_LARGE 76
+#define FE_BLOODLESS   10
+
 // the turrets seen, as last sent (see FE_KeepTurrets)
 #define FE_MAX_TURRETS 16
 
@@ -87,9 +95,15 @@ typedef struct {
 
 typedef struct {
     vec3_t   start, end;
-    int      time; // cgi.Milliseconds() when it came
+    int      time; // FE_MessageTime() when it came
     qboolean blast;
 } feShot_t;
+
+typedef struct {
+    vec3_t pos;
+    int    damage;
+    int    time; // FE_MessageTime() when it came
+} feBlood_t;
 
 static struct {
     int      follow;     // the player watched through their eyes in the last snapshot read, -1 none
@@ -137,6 +151,9 @@ static struct {
 static feShot_t     fe_shots[FE_MAX_SHOTS];
 static unsigned int fe_numShots;
 
+static feBlood_t    fe_blood[FE_MAX_BLOOD];
+static unsigned int fe_numBlood;
+
 static entityState_t fe_turrets[FE_MAX_TURRETS];
 static int           fe_numTurrets;
 
@@ -159,8 +176,30 @@ void CG_FollowEyes_Init(void)
     memset(fe_shots, 0, sizeof(fe_shots));
     fe_numShots = 0;
 
+    memset(fe_blood, 0, sizeof(fe_blood));
+    fe_numBlood = 0;
+
     memset(fe_turrets, 0, sizeof(fe_turrets));
     fe_numTurrets = 0;
+}
+
+/*
+===============
+FE_MessageTime
+
+When what the server sent came: in a demo, which doesn't play in real time, the time of the snapshot it came with
+===============
+*/
+static int FE_MessageTime(void)
+{
+    int number, serverTime;
+
+    if (!cg.demoPlayback) {
+        return cgi.Milliseconds();
+    }
+
+    cgi.GetCurrentSnapshotNumber(&number, &serverTime);
+    return serverTime;
 }
 
 /*
@@ -181,7 +220,7 @@ void CG_FollowEyes_Shot(const vec3_t start, const vec3_t end)
     shot = &fe_shots[fe_numShots++ % FE_MAX_SHOTS];
     VectorCopy(start, shot->start);
     VectorCopy(end, shot->end);
-    shot->time  = cgi.Milliseconds();
+    shot->time  = FE_MessageTime();
     shot->blast = qfalse;
 }
 
@@ -203,8 +242,29 @@ void CG_FollowEyes_Blast(const vec3_t origin)
     shot = &fe_shots[fe_numShots++ % FE_MAX_SHOTS];
     VectorCopy(origin, shot->start);
     VectorCopy(origin, shot->end);
-    shot->time  = cgi.Milliseconds();
+    shot->time  = FE_MessageTime();
     shot->blast = qtrue;
+}
+
+/*
+===============
+CG_FollowEyes_Blood
+
+A bullet that drew blood (CG_ParseCGMessage_ver_6)
+===============
+*/
+void CG_FollowEyes_Blood(const vec3_t pos, qboolean large)
+{
+    feBlood_t *blood;
+
+    if (!cg.demoPlayback) {
+        return;
+    }
+
+    blood = &fe_blood[fe_numBlood++ % FE_MAX_BLOOD];
+    VectorCopy(pos, blood->pos);
+    blood->damage = large ? FE_BLOOD_LARGE : FE_BLOOD_SMALL;
+    blood->time   = FE_MessageTime();
 }
 
 /*
@@ -773,13 +833,16 @@ static qboolean FE_HitDirection(const snapshot_t *snap, const entityState_t *pl,
     best      = 40; // from the line up through them
     bestBlast = 512;
     found     = qfalse;
-    now       = cgi.Milliseconds();
+    now       = cg.demoPlayback ? snap->serverTime : cgi.Milliseconds();
 
     for (i = 0, n = fe_numShots; i < FE_MAX_SHOTS && n > 0; i++, n--) {
         const feShot_t *shot = &fe_shots[(n - 1) % FE_MAX_SHOTS];
 
         if (now - shot->time > FE_SHOT_TIME) {
             break;
+        }
+        if (shot->time > now) {
+            continue; // a later message's
         }
 
         if (shot->blast) {
@@ -874,6 +937,44 @@ static void FE_SetDamageDir(const vec3_t dir)
 
 /*
 ===============
+FE_Damage
+
+What the hits of this snapshot took: of their health, or when a demo doesn't have it, by the pain and the blood
+===============
+*/
+static int FE_Damage(const snapshot_t *snap, const entityState_t *pl, int health)
+{
+    int damage = 0, i;
+
+    if (health != DEMO_NO_HEALTH) {
+        return fe.health > 0 && health > 0 ? Q_max(0, fe.health - health) : 0;
+    }
+
+    for (i = 0; i < snap->number_of_sounds; i++) {
+        const server_sound_t *sound = &snap->sounds[i];
+
+        if (sound->entity_number == pl->number && sound->channel == CHAN_DIALOG_SECONDARY && !sound->stop_flag) {
+            break;
+        }
+    }
+    if (i == snap->number_of_sounds) {
+        return 0;
+    }
+
+    for (i = 0; i < FE_MAX_BLOOD; i++) {
+        const feBlood_t *blood = &fe_blood[i];
+        const float      height = blood->pos[2] - pl->origin[2];
+
+        if (blood->time == snap->serverTime && fabs(blood->pos[0] - pl->origin[0]) <= 32
+            && fabs(blood->pos[1] - pl->origin[1]) <= 32 && height >= -8 && height <= 104) {
+            damage += blood->damage;
+        }
+    }
+    return damage ? damage : FE_BLOODLESS;
+}
+
+/*
+===============
 FE_HitFeedback
 
 What their hits do to their view, as the server's Player::DamageFeedback and CalcBlend make it for them, once a
@@ -914,7 +1015,7 @@ static void FE_HitFeedback(playerState_t *ps, const snapshot_t *snap, const enti
     }
 
     // their health is sent as a share of 100 (STAT_INFOCLIENT_HEALTH)
-    damage    = fe.health > 0 && health > 0 ? fe.health - health : 0;
+    damage    = FE_Damage(snap, pl, health);
     fe.health = health;
 
     if (damage > 0) {
@@ -1456,7 +1557,7 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
 
         // the hit that killed them shows where it came from (no kick nor flash once dead)
         AnglesToAxis(pl->angles, axis);
-        if (fe.health > 0 && FE_HitDirection(snap, pl, axis[0], dir)) {
+        if ((fe.health > 0 || fe.health == DEMO_NO_HEALTH) && FE_HitDirection(snap, pl, axis[0], dir)) {
             FE_SetDamageDir(dir);
         }
         ps->stats[STAT_HEALTH]    = 0;

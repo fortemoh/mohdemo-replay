@@ -1855,6 +1855,9 @@ void CG_ParseCGMessage_ver_6()
             vStart[2] = cgi.MSG_ReadCoord();
             cgi.MSG_ReadDir(vEnd);
             iLarge = cgi.MSG_ReadBits(1);
+            if (iType == CGM6_BULLET_7 || iType == CGM6_BULLET_8) {
+                CG_FollowEyes_Blood(vStart, iLarge); // Replay:
+            }
 
             switch (iType) {
             case CGM6_BULLET_6:

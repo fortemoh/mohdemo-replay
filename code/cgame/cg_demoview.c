@@ -132,7 +132,7 @@ static void CG_DemoMakePlayerState(playerState_t *ps, const entityState_t *pl, i
     ps->pm_type   = PM_NORMAL;
     ps->pm_flags &= PMF_NO_HUD | PMF_NO_WEAPONBAR;
     ps->fov                           = cg_fov->value;
-    ps->stats[STAT_INFOCLIENT_HEALTH] = 0;
+    ps->stats[STAT_INFOCLIENT_HEALTH] = pl->eFlags & EF_DEAD ? 0 : DEMO_NO_HEALTH;
     VectorClear(ps->damage_angles);
     VectorSet4(ps->blend, 0, 0, 0, 0);
 

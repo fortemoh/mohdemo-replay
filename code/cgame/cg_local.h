@@ -727,6 +727,7 @@ extern "C" {
     void           CG_FollowEyes_Snapshot(snapshot_t *snap);
     void           CG_FollowEyes_Shot(const vec3_t start, const vec3_t end);
     void           CG_FollowEyes_Blast(const vec3_t origin);
+    void           CG_FollowEyes_Blood(const vec3_t pos, qboolean large);
     const playerState_t *CG_FollowEyes_PlayerState(void);
     float                CG_FollowEyes_VMAnimStart(int changed, qboolean *newView);
 
