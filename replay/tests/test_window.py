@@ -290,7 +290,8 @@ class Launcher(Case):
         log = os.open(self.log, os.O_RDWR)
         self.addCleanup(os.close, log)
         started = subprocess.Popen([script, "--exe", self.settings.exe, "--game", self.settings.game, "--demos",
-                                    self.settings.demos, self.demo("a")], cwd=self.home, start_new_session=True)
+                                    self.settings.demos, self.demo("a")], cwd=self.home, start_new_session=True,
+                                   env=os.environ | {"TMPDIR": self.path("tmp")})
         self.addCleanup(started.wait)
         self.addCleanup(os.killpg, started.pid, signal.SIGKILL)  # and the game with it
         self.assertTrue(select.select([log], [], [], 10)[0])
