@@ -53,7 +53,7 @@ void CG_DemoJump(void)
         return;
     }
     cgi.DemoView(cg.time, &view);
-    cg.demoJumped = view.jumps != cg.demoJumps;
+    cg.demoJumped = !cg.snap || view.jumps != cg.demoJumps;
     if (!cg.demoJumped) {
         return;
     }
@@ -68,9 +68,9 @@ void CG_DemoJump(void)
     cgi.anim->g_iLastEquippedWeaponStat = -1;
     cgi.anim->g_iLastVMAnimChanged      = -1;
 
-    cgs.processedSnapshotNum = CG_DemoSnapshotAt(cg.time) - 1;
-    cg.nextSnap              = NULL;
     if (cg.snap) {
-        cg.snap->serverTime = 0;
+        cgs.processedSnapshotNum = CG_DemoSnapshotAt(cg.time) - 1;
+        cg.nextSnap              = NULL;
+        cg.snap->serverTime      = 0;
     }
 }
