@@ -621,6 +621,7 @@ void RE_TakeVideoFrame( int width, int height,
 	if( !tr.registered ) {
 		return;
 	}
+	R_WaitForReadbackWriter();	// Replay:
 
 	cmd = R_GetCommandBuffer( sizeof( *cmd ) );
 	if( !cmd ) {

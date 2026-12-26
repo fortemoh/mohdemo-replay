@@ -496,10 +496,15 @@ typedef struct {
 	pendingShot_t shot;
 } screenshotCommand_t;
 
+typedef struct {
+	int			width, height;
+} videoReadback_t;
+
 #define MAX_PENDING_SHOTS	8
 
 static pendingShot_t	pendingShots[MAX_PENDING_SHOTS];
 static int				numPendingShots;
+static videoReadback_t	pendingVideo;	// Replay: the frame's, width 0 for none
 
 // on the back end, at the end of the frame: the readbacks of its shots
 void RB_TakePendingScreenshots( void ) {
@@ -516,6 +521,12 @@ void RB_TakePendingScreenshots( void ) {
 		}
 	}
 	numPendingShots = 0;
+
+	// Replay: and of its video frame
+	if ( pendingVideo.width ) {
+		vk_read_pixels_async( 0, 0, pendingVideo.width, pendingVideo.height, READ_RGB8, READBACK_VIDEO, &pendingVideo, sizeof( pendingVideo ) );
+		pendingVideo.width = 0;
+	}
 }
 
 /*
@@ -680,32 +691,21 @@ static void R_ScreenShot_f(void) {
 ==================
 RB_TakeVideoFrameCmd
 
-The frame's readback, recorded at the command (the frames of a video are
-read when its command runs, as before) without waiting; the main thread
-encodes and writes it once the GPU has done it (R_WriteVideoFrame), in its
-own buffers: the engine's capture and encode buffers of the command may be
-gone by then (stopvideo), and a frame done after that is dropped by
-CL_WriteAVIVideoFrame. The last frames recorded before stopvideo are lost
+Changed for Replay: the frame is read once it's drawn, as the screenshots
+are, and the readback writer hands its RGB rows, the top one first, to
+CL_WriteAVIVideoFrame. No frame is lost: RE_TakeVideoFrame waits for the
+writer when it's behind, and R_FlushReadbacks has it write the last ones
 ==================
 */
-typedef struct {
-	int			width, height;
-	qboolean	motionJpeg;
-} videoReadback_t;
-
 const void *RB_TakeVideoFrameCmd( const void *data )
 {
-	const videoFrameCommand_t	*cmd;
-	videoReadback_t	video;
+	const videoFrameCommand_t	*cmd = (const videoFrameCommand_t *)data;
 
 	// HDR output: the video gets the SDR frame
 	vk_sdr_frame();
 
-	cmd = (const videoFrameCommand_t *)data;
-	video.width = cmd->width;
-	video.height = cmd->height;
-	video.motionJpeg = cmd->motionJpeg;
-	vk_read_pixels_async( 0, 0, cmd->width, cmd->height, READ_RGB8, READBACK_VIDEO, &video, sizeof( video ) );
+	pendingVideo.width = cmd->width;
+	pendingVideo.height = cmd->height;
 
 	return (const void *)(cmd + 1);
 }
@@ -733,13 +733,12 @@ typedef struct {
 	int				handle;		// the readback
 	int				kind;		// READBACK_*
 	int				width, height;	// what it read
-	int				quality;	// JPEG quality (r_screenshotJpegQuality, r_aviMotionJpegQuality)
+	int				quality;	// JPEG quality (r_screenshotJpegQuality)
 	union {
 		pendingShot_t	shot;
 		videoReadback_t	video;
 	} u;
 	fileHandle_t	file;		// a shot's, opened by the main thread
-	byte			*data;		// a video frame's encoding (malloc)
 	size_t			length;
 	long			sum;		// the overdraw readback's
 } readbackJob_t;
@@ -854,34 +853,19 @@ static void R_RunReadbackJob( readbackJob_t *job ) {
 
 	if ( job->kind == READBACK_VIDEO ) {
 		const size_t linelen = (size_t)w * 3;
-		const size_t avipadwidth = PAD( linelen, AVI_LINE_PADDING );
+		byte *rows = malloc( count );
+		int y;
 
-		if ( glConfig.deviceSupportsGamma ) {
-			R_GammaCorrect( pixels, count );
-		}
-		job->data = malloc( avipadwidth * h );
-		if ( job->data ) {
-			if ( job->u.video.motionJpeg ) {
-				job->length = RE_SaveJPGToBuffer( job->data, linelen * h, job->quality, w, h, pixels, 0 );
-			} else {
-				byte *dst = job->data;
-				int y;
-
-				// swap R and B and add the AVI line paddings
-				for ( y = 0; y < h; y++ ) {
-					const byte *src = pixels + linelen * y;
-
-					for ( i = 0; i < linelen; i += 3 ) {
-						*dst++ = src[i + 2];
-						*dst++ = src[i + 1];
-						*dst++ = src[i];
-					}
-					Com_Memset( dst, 0, avipadwidth - linelen );
-					dst += avipadwidth - linelen;
-				}
-				job->length = avipadwidth * h;
+		if ( rows ) {
+			if ( glConfig.deviceSupportsGamma ) {
+				R_GammaCorrect( pixels, count );
 			}
+			for ( y = 0; y < h; y++ ) {
+				Com_Memcpy( rows + linelen * y, pixels + linelen * ( h - 1 - y ), linelen );
+			}
+			ri.CL_WriteAVIVideoFrame( rows, (int)count );
 		}
+		free( rows );
 		free( pixels );
 		return;
 	}
@@ -965,17 +949,17 @@ static qboolean R_StartReadbackWriter( void ) {
 	return rbw.thread != NULL;
 }
 
-// on the main thread: the jobs the thread finished (with wait, all of them),
-// in order: files closed, messages run, sums and video frames passed on,
-// the readbacks freed
-static void R_CollectReadbackJobs( qboolean wait ) {
+// on the main thread: the jobs the thread finished, once at most this many
+// are left to it, in order: files closed, messages run, sums passed on, the
+// readbacks freed
+static void R_CollectReadbackJobs( int left ) {
 	int finished;
 
 	if ( !rbw.lock ) {
 		return;
 	}
 	SDL_LockMutex( rbw.lock );
-	while ( wait && rbw.finished < rbw.queued ) {
+	while ( rbw.queued - rbw.finished > left ) {
 		SDL_WaitCondition( rbw.done, rbw.lock );
 	}
 	finished = rbw.finished;
@@ -1000,13 +984,6 @@ static void R_CollectReadbackJobs( qboolean wait ) {
 				ri.Printf( PRINT_ALL, "Could not write %s\n", job->u.shot.fileName );
 			}
 			break;
-		case READBACK_VIDEO:
-			if ( job->data && job->length ) {
-				ri.CL_WriteAVIVideoFrame( job->data, (int)job->length );
-			}
-			free( job->data );
-			job->data = NULL;
-			break;
 		case READBACK_OVERDRAW:
 			tr.pc.c_overDraw += job->sum;
 			break;
@@ -1017,7 +994,7 @@ static void R_CollectReadbackJobs( qboolean wait ) {
 
 static void R_StopReadbackWriter( void ) {
 	if ( rbw.thread ) {
-		R_CollectReadbackJobs( qtrue );
+		R_CollectReadbackJobs( 0 );
 		SDL_LockMutex( rbw.lock );
 		rbw.quit = qtrue;
 		SDL_SignalCondition( rbw.wake );
@@ -1052,7 +1029,7 @@ void R_ProcessReadbacks( void ) {
 	if ( !tr.registered ) {
 		return;
 	}
-	R_CollectReadbackJobs( qfalse );
+	R_CollectReadbackJobs( READBACK_JOBS );
 	dropped = vk_readback_dropped();
 	if ( dropped ) {
 		ri.Printf( PRINT_WARNING, "%d readbacks dropped (screenshots, video frames): too many in flight\n", dropped );
@@ -1087,7 +1064,6 @@ void R_ProcessReadbacks( void ) {
 			job->u.video = *(const videoReadback_t *)user;
 			job->width = job->u.video.width;
 			job->height = job->u.video.height;
-			job->quality = r_aviMotionJpegQuality->integer;
 			break;
 		case READBACK_OVERDRAW:
 			job->width = ( (const int *)user )[0];
@@ -1101,9 +1077,15 @@ void R_ProcessReadbacks( void ) {
 	}
 }
 
-// before the renderer shuts down: every readback of the frames submitted
-// is done and written (a screenshot right before quitting is saved), and
-// the writer stops
+// Replay: before a video frame: with only this many left to the writer, those
+// the GPU has yet to do and this one's (4 at most) fit in the pool
+void R_WaitForReadbackWriter( void ) {
+	R_CollectReadbackJobs( 3 );
+}
+
+// before the renderer shuts down or a video ends: every readback of the
+// frames submitted is done and written (a screenshot right before quitting is
+// saved), and the writer stops
 void R_FlushReadbacks( void ) {
 	if ( !tr.registered ) {
 		return;
@@ -2104,6 +2086,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.inPVS = R_inPVS;
 
 	re.TakeVideoFrame = RE_TakeVideoFrame;
+	re.FlushReadbacks = R_FlushReadbacks;	// Replay:
 
 	//
 	// After ioquake3 imports

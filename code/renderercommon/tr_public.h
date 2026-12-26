@@ -140,6 +140,7 @@ typedef struct {
 	qboolean (*inPVS)( const vec3_t p1, const vec3_t p2 );
 
 	void (*TakeVideoFrame)( int h, int w, byte* captureBuffer, byte *encodeBuffer, qboolean motionJpeg );
+	void (*FlushReadbacks)( void );	// Replay: every video frame taken is written once it returns
 
 	//
 	// non-ioq3
