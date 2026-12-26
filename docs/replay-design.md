@@ -111,3 +111,21 @@ plans), the old index's migration.
 
 The old project, built next to this one, is the reference: the same events, and
 the same clips but where the old one is known to be wrong, over real demos.
+
+## Left to do: the view
+
+In this order, each usable without the next:
+
+1. **Cameras.** `cg_followeyes.c` films any client `cgi.DemoView()` names, not only
+   the one followed; one override in `CG_CalcViewValues` for behind. When the
+   player is missing from a snapshot, keep them as they last were.
+2. **Hits.** `FE_HitFeedback` as it is for players followed; for one the demo
+   doesn't show, a hit is their pain sound (`CHAN_DIALOG_SECONDARY`), 76 with a
+   large bullet's blood on them, 23 with a small one's, else 10.
+3. **Hidden messages**, health and ammo: one filter in the client, one check in the
+   HUD.
+4. **Crosshair**, from the weapon file's `viewkick` and spread.
+5. **Scope** for a player the demo doesn't show: a sniper shot of 450 units or more
+   that goes within 0.52 degrees of their aim, or of 900 or more. Right for 90% of
+   666 sniper kills whose scope the demo tells (over 1000 units alone: 78%).
+6. Clip numbers, skins (`cg_followedModel`, `cg_followedGermanModel`), `cl_censor`.
