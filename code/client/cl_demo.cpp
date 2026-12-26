@@ -53,6 +53,7 @@ static struct {
     DemoIndex             index;
     int                   startTime; // server time of the first snapshot, 0 when not read yet
     int                   seek = -1; // the time sought, -1 for none
+    bool                  landed;    // on it, in the last frame
     int                   jumps;
     bool                  paused;
     std::vector<DemoClip> clips; // empty to play all of it
@@ -170,7 +171,8 @@ static int CL_DemoSeek(void)
 
     time = target;
     if (cl.snap.serverTime > target) {
-        demo.seek = -1;
+        demo.seek   = -1;
+        demo.landed = true;
     } else {
         time = cl.snap.serverTime;
     }
@@ -244,7 +246,10 @@ static int CL_DemoAdvance(int msec)
     if (recording) {
         msec = CL_VideoFrameMsec();
     }
-    if (demo.seek < 0 && !demo.paused) {
+    if (demo.landed) {
+        // cgame ran the commands of the time gone over as it drew the last frame: the HUD, drawn before, has them now
+        demo.landed = false;
+    } else if (demo.seek < 0 && !demo.paused) {
         time = CL_DemoPlayOn(time + msec);
     }
     if (demo.seek >= 0 && clc.state == CA_ACTIVE) {
@@ -257,7 +262,7 @@ static int CL_DemoAdvance(int msec)
     // CL_ServerTimeNow makes the same of it, once this frame's time is added
     cl.serverTime      = time;
     cl.serverTimeDelta = time - cls.realtime - msec + (int)Com_Clamp(-30, 30, cl_timeNudge->integer);
-    if (recording && demo.seek < 0 && !demo.paused) {
+    if (recording && demo.seek < 0 && !demo.landed && !demo.paused) {
         CL_VideoTakeFrame();
     }
     return msec;
@@ -468,6 +473,7 @@ static bool CL_DemoOpen(const char *name)
             demo.clips.clear();
             demo.clip   = 0;
             demo.seek   = -1;
+            demo.landed = false;
             demo.paused = false;
             FS_FCloseFile(file);
             return true;
