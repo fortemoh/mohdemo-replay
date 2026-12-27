@@ -32,7 +32,7 @@ def look_cvars(look: Look, blur: bool) -> dict[str, str]:
              "cl_censor": " ".join(look.censor_words.replace(",", " ").split()) if look.censor else ""}
     if blur:
         cvars |= {"r_temporal": "1", "r_motionBlur": "1", "r_motionBlurShutter": "1", "r_motionBlurFps": "0",
-                  "r_saturation": "1"}
+                  "r_saturation": "1.1"}
     return cvars
 
 
