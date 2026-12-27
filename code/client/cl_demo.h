@@ -49,4 +49,5 @@ void CL_DemoCensorNames(void);
 
 // cgame's
 void CL_DemoView(int serverTime, demoView_t *view);
+void CL_DemoBaseline(int number, entityState_t *state);
 int  CL_DemoShots(int client, int startTime, int endTime, demoShotInfo_t *shots, int maxShots);

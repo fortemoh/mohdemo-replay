@@ -103,6 +103,8 @@ has played), `recording`, `frames`, `error` (the last failure, in words). The ap
 - **Hidden**: chat, pickups, comings and goings, what the server told of the bombs,
   server ads, the menus and settings a server gave the recorder, and the icons over
   heads, in `cg_demoview.c`.
+- **Doors**: by a player the demo doesn't show, those the recorder couldn't see are put
+  in, closed, as the level started with them.
 - **Clip numbers**: a clip's, from its line in the list, at the bottom of the screen.
 - **Skins**: `cg_followedModel` and `cg_followedGermanModel` for whoever is seen from
   behind. With force models, any can be forced: a demo has no server to ask.
@@ -120,12 +122,9 @@ plans), the old index's migration.
 The old project, built next to this one, is the reference: the same events, and
 the same clips but where the old one is known to be wrong, over real demos.
 
-## Left to do: the view
+## How the view works
 
-All but this is done: **doors** by a player the demo doesn't show, where the recorder
-can't see them. They aren't in the snapshots, and leave a hole in the wall.
-
-How the view works: `CG_DemoView_Snapshot` rewrites each snapshot that isn't shown as
+`CG_DemoView_Snapshot` rewrites each snapshot that isn't shown as
 recorded into what a server sends someone who follows the player shown. From behind,
 the playerstate has no one's number (`ENTITYNUM_NONE`), so that everyone is drawn and
 heard as another. `CL_HudPlayerState()` is the one the HUD is of. Health the demo

@@ -721,6 +721,7 @@ extern "C" {
     void           CG_DemoJump(void); // Replay: cg_demojump.c
     void           CG_DemoView_Snapshot(snapshot_t *snap); // Replay: cg_demoview.c
     void           CG_DemoView_Camera(void);
+    void           CG_DemoFindDoors(void);
     qboolean       CG_DemoShowsOther(void);
     void           CG_DemoSkin(const entityState_t *es, refEntity_t *model);
     qboolean       CG_DemoHides(const char *cmd);

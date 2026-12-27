@@ -63,6 +63,7 @@ void CG_DemoJump(void)
     CG_ClearBulletEffects();
     CG_ClearPendingEffects();
     CG_FollowEyes_Init();
+    CG_DemoFindDoors();
 
     // the view model's gun and animation are new, with nothing to blend from
     cgi.anim->g_iLastEquippedWeaponStat = -1;

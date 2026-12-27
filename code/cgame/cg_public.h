@@ -379,6 +379,7 @@ functions exported to the main executable
         // Replay: only in a demo
         void (*DemoView)(int serverTime, demoView_t *view); // for the snapshot or the frame of serverTime
         int (*DemoShots)(int client, int startTime, int endTime, demoShotInfo_t *shots, int maxShots);
+        void (*DemoBaseline)(int number, entityState_t *state); // an entity as the level started
         void (*SetTime)(int time);
         void (*GetCurrentSnapshotNumber)(int *snapshotNumber, int *serverTime);
         void (*GetGlconfig)(glconfig_t *glconfig);

@@ -517,6 +517,11 @@ void CL_DemoView(int serverTime, demoView_t *view)
     }
 }
 
+void CL_DemoBaseline(int number, entityState_t *state)
+{
+    *state = cl.entityBaselines[number];
+}
+
 int CL_DemoShots(int client, int startTime, int endTime, demoShotInfo_t *shots, int maxShots)
 {
     const std::vector<DemoShot>& all = demo.index.shots;

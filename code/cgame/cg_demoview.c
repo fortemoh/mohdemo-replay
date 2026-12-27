@@ -39,6 +39,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define BEHIND_PITCH   2
 #define BEHIND_LEAN    0.65f
 
+#define MAX_DOORS 128
+
+static entityState_t doors[MAX_DOORS]; // see CG_DemoFindDoors
+static int           numDoors;
+
 // the player whose playerstate was made last from their entity, as it had them
 static struct {
     int    client;
@@ -157,6 +162,79 @@ static void CG_DemoMakePlayerState(snapshot_t *snap, const entityState_t *pl)
 
 /*
 ===============
+CG_DemoFindDoors
+
+The level's doors that start closed, by the entities of its map, as the demo has them from its start
+===============
+*/
+void CG_DemoFindDoors(void)
+{
+    byte          isDoor[MAX_MODELS] = {0};
+    char          key[MAX_TOKEN_CHARS];
+    char         *text = cgi.CM_EntityString();
+    entityState_t es;
+    qboolean      door = qfalse, open = qfalse;
+    int           model = 0, i;
+
+    numDoors = 0;
+    for (;;) {
+        Q_strncpyz(key, COM_Parse(&text), sizeof(key));
+        if (!text) {
+            break;
+        }
+        if (key[0] == '{') {
+            door = open = qfalse;
+            model       = 0;
+        } else if (key[0] == '}') {
+            if (door && !open && model > 0 && model < MAX_MODELS) {
+                isDoor[model] = qtrue;
+            }
+        } else {
+            const char *value = COM_Parse(&text);
+
+            if (!Q_stricmp(key, "classname")) {
+                door = !Q_stricmp(value, "func_rotatingdoor") || !Q_stricmp(value, "func_door");
+            } else if (!Q_stricmp(key, "model") && value[0] == '*') {
+                model = atoi(value + 1);
+            } else if (!Q_stricmp(key, "spawnflags")) {
+                open = atoi(value) & 1; // DOOR_START_OPEN
+            }
+        }
+    }
+
+    for (i = MAX_CLIENTS; i < ENTITYNUM_WORLD && numDoors < MAX_DOORS; i++) {
+        cgi.DemoBaseline(i, &es);
+        if (es.solid == SOLID_BMODEL && es.modelindex > 0 && es.modelindex < MAX_MODELS && isDoor[es.modelindex]) {
+            doors[numDoors++] = es;
+        }
+    }
+}
+
+/*
+===============
+CG_DemoAddDoors
+
+Puts the doors a snapshot doesn't have in it: the recorder can't see them, so by a player elsewhere there would be a
+hole in the wall. They're closed, as a door is unless someone is at it
+===============
+*/
+static void CG_DemoAddDoors(snapshot_t *snap)
+{
+    byte sent[MAX_GENTITIES] = {0};
+    int  i;
+
+    for (i = 0; i < snap->numEntities; i++) {
+        sent[snap->entities[i].number] = qtrue;
+    }
+    for (i = 0; i < numDoors && snap->numEntities < MAX_ENTITIES_IN_SNAPSHOT; i++) {
+        if (!sent[doors[i].number]) {
+            snap->entities[snap->numEntities++] = doors[i];
+        }
+    }
+}
+
+/*
+===============
 CG_DemoView_Snapshot
 
 Called for each snapshot read from the client, before the cgame uses it. A player whom the demo hasn't had yet
@@ -192,6 +270,7 @@ void CG_DemoView_Snapshot(snapshot_t *snap)
         CG_DemoMakePlayerState(snap, pl);
         // the parts of the level the recorder can't see are drawn too
         memset(snap->areamask, 0, sizeof(snap->areamask));
+        CG_DemoAddDoors(snap);
     }
 
     ps->pm_flags = (ps->pm_flags & ~PMF_TURRET) | FOLLOWING;

@@ -803,6 +803,7 @@ void CL_InitCGameDLL( clientGameImport_t *cgi, clientGameExport_t **cge ) {
 	cgi->GetServerStartTime			= CL_GetServerStartTime;
 	cgi->DemoView					= CL_DemoView;	// Replay:
 	cgi->DemoShots					= CL_DemoShots;
+	cgi->DemoBaseline				= CL_DemoBaseline;
 	cgi->SetTime					= CL_SetTime;
 	cgi->GetCurrentSnapshotNumber	= CL_GetCurrentSnapshotNumber;
 
