@@ -16,7 +16,7 @@ UNSHOWN_CAMERAS = {"behind": "Behind them", "eyes": "In their eyes"}
 
 # FFmpeg's video options
 CODECS = {
-    "H.264": "-c:v libx264 -preset medium -crf {crf} -pix_fmt yuv420p",
+    "H.264": "-c:v libx264 -preset faster -crf {crf} -pix_fmt yuv420p",
     "H.265": "-c:v libx265 -preset medium -crf {crf} -pix_fmt yuv420p -tag:v hvc1",
     "Hardware H.264": "-vaapi_device /dev/dri/renderD128 -vf format=nv12,hwupload -c:v h264_vaapi -qp {crf}",
 }
