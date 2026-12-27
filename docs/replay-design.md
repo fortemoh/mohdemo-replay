@@ -1,6 +1,6 @@
 # Demo replay: design
 
-Turns Allied Assault demos (`.dm3`) into videos of the frags in them, on top of
+Turns Allied Assault demos (`.dm3`, `.dm_8`) into videos of the frags in them, on top of
 MoH Reloaded's `vulkan` branch. This is a rewrite of `mohdemo-replay`: same
 results, one owner for each job, and as few changes to stock files as possible.
 

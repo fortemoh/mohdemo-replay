@@ -25,10 +25,15 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../demo_cache.h"
 #include "../demo_query.h"
 #include "demo_test.h"
+#include "demo_writer.h"
 
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
+
+#include <sys/wait.h>
+#include <unistd.h>
 
 enum { NOBODY, PSTN, BOB, QUOTED };
 
@@ -177,6 +182,13 @@ static void TestQueries()
     CHECK(IsListed({"search=nothing", "search=CLAN game"}));
     CHECK(!IsListed({"search=clan nothing"}));
     CHECK(!IsListed({"search=dm3"}));
+    {
+        const std::string packed = Demo_PackIndex(Demo());
+        JsonObject        dm8;
+
+        Demo_AnswerQuery(dm8, {{"game.dm_8", 0, &packed}}, Demo_ParseQuery({"search=dm_8"}));
+        CHECK_EQUAL(dm8.End().find("{\"demos\":[],"), 0u);
+    }
     CHECK(IsListed({"recorder=x", "recorder=PST*"}));
     CHECK(!IsListed({"recorder=bob"}));
     CHECK(IsListed({"rules=default"}));
@@ -225,7 +237,89 @@ static void TestClips()
     );
 }
 
-int main()
+static void TestTool(const std::filesystem::path& folder, const char *tool)
+{
+    const std::filesystem::path demos = folder / "demos";
+    DemoWriter                  writer;
+
+    writer.configstrings[CS_SERVERINFO] = "\\mapname\\obj/obj_team2\\g_gametype\\3";
+    writer.SetPlayer(0, "Rec");
+    writer.SetPlayer(1, "Foe");
+    writer.WriteGamestate(0);
+    writer.WriteSnapshots(10);
+    writer.Kill("Foe was sniped by Rec in the head");
+    writer.WriteSnapshots(1);
+
+    std::filesystem::create_directories(demos / ".hidden");
+    for (const char *name : {"a.dm3", "b.dm_8", "c.DM_8", "note.txt", ".hidden/skip.dm_8"}) {
+        std::ofstream(demos / name, std::ios::binary) << writer.data;
+    }
+
+    int   in[2], out[2];
+    pid_t process;
+
+    CHECK(!pipe(in) && !pipe(out));
+    process = fork();
+    CHECK(process >= 0);
+    if (!process) {
+        dup2(in[0], STDIN_FILENO);
+        dup2(out[1], STDOUT_FILENO);
+        close(in[0]);
+        close(in[1]);
+        close(out[0]);
+        close(out[1]);
+        const std::string cache = (folder / "tool-indexes").string();
+        execl(tool, tool, "serve", cache.c_str(), nullptr);
+        _exit(127);
+    }
+    close(in[0]);
+    close(out[1]);
+
+    FILE *const to   = fdopen(in[1], "w");
+    FILE *const from = fdopen(out[0], "r");
+    CHECK(to && from);
+    const auto readLine = [&]() -> std::string
+    {
+        std::string line;
+        char        chunk[1024];
+
+        while (fgets(chunk, sizeof(chunk), from)) {
+            line += chunk;
+            if (!line.empty() && line.back() == '\n') {
+                line.pop_back();
+                break;
+            }
+        }
+        return line;
+    };
+
+    fprintf(to, "open\t1\t%s\n", demos.c_str());
+    fflush(to);
+    CHECK_EQUAL(readLine(), "{\"id\":\"1\",\"demos\":3}");
+
+    std::string indexed;
+    do {
+        indexed = readLine();
+    } while (!indexed.empty() && indexed.find("\"done\":3,\"total\":3") == indexed.npos);
+    CHECK_EQUAL(indexed, "{\"event\":\"indexed\",\"done\":3,\"total\":3,\"failed\":[]}");
+
+    fprintf(to, "query\t2\tshort=1\n");
+    fflush(to);
+    const std::string listed = readLine();
+    CHECK(listed.find("\"path\":\"a.dm3\"") != listed.npos);
+    CHECK(listed.find("\"path\":\"b.dm_8\"") != listed.npos);
+    CHECK(listed.find("\"path\":\"c.DM_8\"") != listed.npos);
+    CHECK(listed.find("note.txt") == listed.npos);
+    CHECK(listed.find("skip.dm_8") == listed.npos);
+
+    fclose(to);
+    fclose(from);
+    int status = 0;
+    CHECK_EQUAL(waitpid(process, &status, 0), process);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+int main(int argc, char **argv)
 {
     std::string folder = (std::filesystem::temp_directory_path() / "test_demo_queryXXXXXX").string();
 
@@ -238,6 +332,9 @@ int main()
     TestQueries();
     TestShortDemos();
     TestClips();
+    if (argc > 1) {
+        TestTool(folder, argv[1]);
+    }
     std::filesystem::remove_all(folder);
     return failedChecks ? 1 : 0;
 }

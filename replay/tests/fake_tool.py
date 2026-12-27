@@ -19,7 +19,7 @@ def read_demos(folder: bytes) -> tuple[dict, list]:
     demos, failed = {}, []
     for root, _, names in sorted(os.walk(folder)):
         for name in sorted(names):
-            if name.endswith(b".dm3"):
+            if name.lower().endswith((b".dm3", b".dm_8")):
                 file = os.path.join(root, name)
                 path = os.path.relpath(file, folder).decode("utf-8", "surrogateescape")
                 with open(file, encoding="utf-8") as opened:

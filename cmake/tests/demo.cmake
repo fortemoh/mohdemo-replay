@@ -16,6 +16,7 @@ if(TARGET mohdemo)
         ${SOURCE_DIR}/demo/demo_query.cpp
     )
     target_link_libraries(test_demo_query PRIVATE demo Threads::Threads)
-    add_test(NAME test_demo_query COMMAND test_demo_query)
+    add_dependencies(test_demo_query mohdemo)
+    add_test(NAME test_demo_query COMMAND test_demo_query $<TARGET_FILE:mohdemo>)
     set_tests_properties(test_demo_query PROPERTIES TIMEOUT 60)
 endif()

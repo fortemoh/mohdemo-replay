@@ -17,7 +17,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="mohreplay", description="Videos of the frags in Allied Assault demos.")
     parser.add_argument("--exe", help="the game program")
     parser.add_argument("--game", help="the folder with the game files (main/Pak0.pk3)")
-    parser.add_argument("--demos", help="the folder with the demos (.dm3)")
+    parser.add_argument("--demos", help="the folder with the demos (.dm3, .dm_8)")
     parser.add_argument("demo", nargs="?", help="a demo to play")
     arguments = parser.parse_args()
 

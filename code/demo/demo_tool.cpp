@@ -224,6 +224,13 @@ static std::optional<DemoStamp> FindStamp(const fs::path& path)
     return DemoStamp {info.st_size, info.st_mtim.tv_sec * int64_t(1000000000) + info.st_mtim.tv_nsec};
 }
 
+static bool IsDemo(const fs::path& path)
+{
+    const fs::path extension = path.extension();
+
+    return !Q_stricmp(extension.c_str(), ".dm3") || !Q_stricmp(extension.c_str(), ".dm_8");
+}
+
 // the demos in a folder and those in it, but hidden ones, the newest first
 static std::vector<DemoFile> FindDemos(const fs::path& folder)
 {
@@ -235,7 +242,7 @@ static std::vector<DemoFile> FindDemos(const fs::path& folder)
             if (it->path().filename().c_str()[0] == '.') {
                 it.disable_recursion_pending();
             }
-        } else if (!Q_stricmp(it->path().extension().c_str(), ".dm3")) {
+        } else if (IsDemo(it->path())) {
             if (const std::optional<DemoStamp> stamp = FindStamp(it->path())) {
                 demos.push_back({it->path().lexically_relative(folder), *stamp});
             }

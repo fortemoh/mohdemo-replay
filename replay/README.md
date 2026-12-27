@@ -1,6 +1,6 @@
 # MoH Demo Replay
 
-Makes videos of the frags in Allied Assault demos (`.dm3`): a list of demos,
+Makes videos of the frags in Allied Assault demos (`.dm3`, `.dm_8`): a list of demos,
 filters for the frags you want, and Record.
 
     python3 replay/mohreplay.py [--exe PROGRAM] [--game FOLDER] [--demos FOLDER] [DEMO]
