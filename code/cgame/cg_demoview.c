@@ -270,6 +270,44 @@ qboolean CG_DemoShowsOther(void)
 
 /*
 ===============
+CG_DemoSkin
+
+Gives the player a demo shows from behind the model chosen for their team (cg_followedModel,
+cg_followedGermanModel), if any. Not from their eyes: some have no arms there, which the gun is in
+===============
+*/
+void CG_DemoSkin(const entityState_t *es, refEntity_t *model)
+{
+    static char          missing[MAX_QPATH];
+    const playerState_t *ps = &cg.snap->ps;
+    const char          *name;
+    qhandle_t            handle;
+    dtiki_t             *tiki;
+
+    if (!cg.demoPlayback || !(ps->pm_flags & PMF_CAMERA_VIEW) || es->number != ps->stats[STAT_INFOCLIENT]
+        || es->eType != ET_PLAYER) {
+        return;
+    }
+
+    name = cgi.Cvar_Get(es->eFlags & EF_AXIS ? "cg_followedGermanModel" : "cg_followedModel", "", 0)->string;
+    if (!name[0] || !strcmp(name, missing)) {
+        return;
+    }
+
+    handle = cgi.R_RegisterModel(va("models/player/%s.tik", name));
+    tiki   = handle ? cgi.R_Model_GetHandle(handle) : NULL;
+    if (!tiki) {
+        cgi.Printf("There's no player model %s\n", name);
+        Q_strncpyz(missing, name, sizeof(missing));
+        return;
+    }
+    model->hModel    = handle;
+    model->tiki      = tiki;
+    model->hOldModel = cgs.model_draw[es->modelindex];
+}
+
+/*
+===============
 CG_DemoHidesPrint
 
 Whether a demo doesn't show a message: chat, what the recorder picked up (in yellow), players coming and going,

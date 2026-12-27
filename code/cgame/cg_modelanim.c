@@ -902,7 +902,7 @@ CG_CheckValidModels
 This verifies the allied player model and the german player model:
 - If they don't exist on the client, reset to the default allied player model
 - If they don't exist on the server, force models draw that side in its default model (CG_UpdateForceModels),
-  unless the server sets sv_anyskin 1 (Added in Reloaded)
+  unless the server sets sv_anyskin 1 (Added in Reloaded), or it's a demo, which has no server to ask (Replay)
 ===============
 */
 void CG_CheckValidModels()
@@ -922,7 +922,7 @@ void CG_CheckValidModels()
             modelpath = va("models/player/%s.tik", dm_playermodel->string);
         }
 
-        cg.serverAlliedModelValid = cgs.anySkin || CG_IsValidServerModel(modelpath);
+        cg.serverAlliedModelValid = cgs.anySkin || cg.demoPlayback || CG_IsValidServerModel(modelpath);
     }
 
     if (dm_playergermanmodel->modified) {
@@ -939,7 +939,7 @@ void CG_CheckValidModels()
             modelpath = va("models/player/%s.tik", dm_playergermanmodel->string);
         }
 
-        cg.serverAxisModelValid = cgs.anySkin || CG_IsValidServerModel(modelpath);
+        cg.serverAxisModelValid = cgs.anySkin || cg.demoPlayback || CG_IsValidServerModel(modelpath);
     }
 }
 
@@ -1296,6 +1296,7 @@ void CG_ModelAnim(centity_t *cent, qboolean bDoShaderTime)
     } else {
         model.hModel = cgs.model_draw[s1->modelindex];
     }
+    CG_DemoSkin(s1, &model); // Replay:
 
     if (!model.tiki) {
         // still no model
