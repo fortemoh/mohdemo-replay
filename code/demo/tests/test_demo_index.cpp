@@ -133,6 +133,20 @@ static void TestKills()
     CHECK_EQUAL(index.kills[1].idle, 20 * DemoWriter::FRAME); // since they moved
     CHECK_EQUAL(index.kills[2].scope, -1);                    // not the one shown
     CHECK_EQUAL(index.kills[2].seen, -1);                     // nor there
+
+    // a pain flinch from taking a bullet doesn't clear an idle victim's timer
+    demo = Match();
+    demo.entities[MATE].netorigin[1] = 200; // out of the line of fire
+    const vec3_t from = {0, 0, 50}, to = {1000, 0, 50};
+    demo.Shoot(from, to);
+    demo.WriteSnapshots(1);
+    demo.entities[FOE].frameInfo[3].index = 376; // pain anim on the next snapshot
+    demo.WriteSnapshots(4);
+    demo.entities[FOE].frameInfo[3].index = 0;
+    demo.WriteSnapshots(4);
+    demo.Kill("Foe was perforated by Rec's SMG");
+    demo.WriteSnapshots(1);
+    CHECK_EQUAL(Index(demo.data).kills[0].idle, 408 * DemoWriter::FRAME);
 }
 
 static void TestNames()

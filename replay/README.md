@@ -19,7 +19,8 @@ files (the one with `main/Pak0.pk3`) and the folder with your demos.
   in it goes between quotes.
 - **From**: the recorder's own frags, those of players they spectated (Specced),
   or of others the demo has long enough to film (Unspecced). None of them: any.
-- **Great** leaves out slow scoped shots and frags of AFK players. **Obj maps**
+- **Great** leaves out slow scoped sniper shots unless in a streak (team kills,
+  grenade kills and AFK victims are always left out). **Obj maps**
   keeps the frags on the objective maps. **Short demos** lists those under 5
   minutes too.
 

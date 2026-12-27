@@ -124,8 +124,10 @@ static void TestFrags()
     AddKill(index, 60000, FOE, RECORDER);                          // they follow their mate now
     AddKill(index, 70000, OTHER, MATE);
     AddKill(index, 80000, MATE, FOE);
+    AddKill(index, 85000, MATE, OTHER).idle = 5001; // AFK victim
+    AddKill(index, 86000, MATE, OTHER).idle = 5000;
     AddKill(index, 90000, NOBODY, FOE);
-    CHECK_EQUAL(Frags(index), "0 4 6 ");
+    CHECK_EQUAL(Frags(index), "0 4 6 8 ");
 }
 
 static void TestFilters()

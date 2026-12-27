@@ -42,7 +42,7 @@ struct DemoFilter {
     unsigned                 weapons = 0; // 1 << DemoWeapon, 0 for any
     // 1 << DemoSource; 0 for the players shown with killers, else for anyone, whoever is shown
     unsigned                 sources = 0;
-    bool                     great   = false; // no slow scoped shots but in a streak, no idle victims
+    bool                     great   = false; // no slow scoped shots but in a streak
 };
 
 struct DemoClip {

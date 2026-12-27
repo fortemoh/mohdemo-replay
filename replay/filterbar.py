@@ -55,8 +55,8 @@ class FilterBar(QWidget):
         self.short = QCheckBox("Short demos", checked=settings.short,
                                toolTip="Lists the demos under 5 minutes that have frags too")
         self.great = QCheckBox("Great", toolTip=(
-            "Leaves out the sniper frags made with the scope on for over a second while standing still, but in a "
-            "streak (frags at most 5 s apart), and the frags of AFK players, who had given no input for over 5 s"))
+            "Leaves out the sniper frags made with the scope on for over a second while standing still, unless in a "
+            "streak (frags at most 5 s apart)"))
         self.objective = QCheckBox("Obj maps", toolTip="Only the frags made on the objective maps, as obj_team4")
         for box in (self.short, self.great, self.objective):
             box.toggled.connect(lambda: later())

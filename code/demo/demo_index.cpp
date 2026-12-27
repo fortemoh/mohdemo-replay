@@ -70,6 +70,9 @@ static constexpr int   SCOPE_MOST  = 2550;
 // and it's back on at the earliest this long after the shot before
 static constexpr int   SCOPE_AGAIN = 800;
 
+// how long a bullet's pain animation can play on a still player without counting as their input, in msec
+static constexpr int HIT_PAIN = 1000;
+
 namespace
 {
     struct Snapshot {
@@ -112,11 +115,14 @@ namespace
     };
 
     struct PlayerTrack {
-        int team      = TEAM_NONE; // as last seen
-        int inputTime = 0;         // the last snapshot that shows them giving input
-        int seenSince = 0;         // the first of the snapshots they're in without a break
-        int hurryTime = 0;         // the last snapshot they ran or turned too fast in to have a scope on
-        int shotTime  = -SCOPE_AGAIN;
+        int team            = TEAM_NONE; // as last seen
+        int inputTime       = 0;         // the last snapshot that shows them giving input
+        int seenSince       = 0;         // the first of the snapshots they're in without a break
+        int hurryTime       = 0;         // the last snapshot they ran or turned too fast in to have a scope on
+        int shotTime        = -SCOPE_AGAIN;
+        int hitTime         = -HIT_PAIN; // the last snapshot a shot went through them
+        int animTime        = -1;        // the last snapshot only their animations changed
+        int beforeAnimInput = 0;         // inputTime before that change
     };
 
     struct PendingKill {
@@ -641,24 +647,27 @@ void DemoReader::ReadChanges()
     UpdatePlayers();
 }
 
-// Whether a player gave no input since the last snapshot, as far as it shows:
-// any changes where they are, where they look or their animations, but for
-// holding a key to crouch or lean
-static bool IsIdle(const entityState_t& before, const entityState_t& now)
+// Whether a player stood still since the last snapshot: same position, facing,
+// look bones and posture, not crouched or leaning
+static bool IsStill(const entityState_t& before, const entityState_t& now)
 {
     vec3_t mins, maxs;
-
-    for (int i = 0; i < MAX_FRAMEINFOS; i++) {
-        if (now.frameInfo[i].index != before.frameInfo[i].index) {
-            return false;
-        }
-    }
 
     IntegerToBoundingBox(now.solid, mins, maxs);
     return now.solid == before.solid && maxs[2] > CROUCH_RUN_MAXS_Z && !now.bone_angles[PELVIS][ROLL]
         && !memcmp(now.netorigin, before.netorigin, sizeof(vec3_t))
         && !memcmp(now.netangles, before.netangles, sizeof(vec3_t))
         && !memcmp(now.bone_angles, before.bone_angles, BODY_BONES * sizeof(vec3_t));
+}
+
+static bool SameAnims(const entityState_t& before, const entityState_t& now)
+{
+    for (int i = 0; i < MAX_FRAMEINFOS; i++) {
+        if (now.frameInfo[i].index != before.frameInfo[i].index) {
+            return false;
+        }
+    }
+    return true;
 }
 
 static float DistanceAcross(const vec3_t a, const vec3_t b)
@@ -700,8 +709,14 @@ void DemoReader::UpdatePlayers()
             if (!before || IsHurrying(*before, entity, next.time - last->time)) {
                 player.hurryTime = now;
             }
-            if (!before || !IsIdle(*before, entity)) {
+            if (!before || !IsStill(*before, entity)) {
                 player.inputTime = now;
+                player.animTime  = -1;
+            } else if (!SameAnims(*before, entity) && now - player.hitTime > HIT_PAIN) {
+                // a pain flinch from taking a shot isn't input; a hit in this same packet clears it in AddShot
+                player.beforeAnimInput = player.inputTime;
+                player.animTime        = now;
+                player.inputTime       = now;
             }
         }
     );
@@ -965,6 +980,17 @@ void DemoReader::AddShot(const vec3_t start, const vec3_t end, bool canBeScoped)
     }
 
     PlayerTrack& shooter = players[shot.client];
+    shooter.inputTime    = shot.time;
+    shooter.animTime     = -1;
+    if (shot.hitClient >= 0) {
+        PlayerTrack& hit = players[shot.hitClient];
+
+        hit.hitTime = shot.time;
+        if (hit.animTime == shot.time) {
+            hit.inputTime = hit.beforeAnimInput;
+            hit.animTime  = -1;
+        }
+    }
     if (shot.scopedGun && IsScoped(shot)) {
         const int from = std::max(shooter.hurryTime, shooter.shotTime + SCOPE_AGAIN);
 

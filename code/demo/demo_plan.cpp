@@ -44,10 +44,11 @@ static constexpr int TEAM_KILL_NEAR = 2000;
 // how long a fragger who isn't shown is in the demo before, to film them
 static constexpr int UNSHOWN_SEEN = 3000;
 
-// What isn't great: a frag of someone who gave no input for longer than
-// GREAT_IDLE, and one made with the scope on for longer than GREAT_SCOPE at
-// GREAT_SPEED or slower, without another of the same player in GREAT_STREAK
-static constexpr int GREAT_IDLE   = 5000;
+// a victim who gave no input for longer than this is AFK, in msec
+static constexpr int IDLE_VICTIM = 5000;
+
+// What isn't great: a sniper frag made with the scope on for longer than
+// GREAT_SCOPE at GREAT_SPEED or slower, without another of the same player in GREAT_STREAK
 static constexpr int GREAT_SCOPE  = 1000;
 static constexpr int GREAT_SPEED  = 30;
 static constexpr int GREAT_STREAK = 5000;
@@ -216,12 +217,12 @@ bool DemoPlanner::IsSame(const DemoPlayer& a, const DemoPlayer& b) const
     return (a.client >= 0 && a.client == b.client) || (!names[a.name].empty() && names[a.name] == names[b.name]);
 }
 
-// deaths by no one, team kills, grenade kills and the deaths of the player shown aren't
+// deaths by no one, team kills, grenade kills, kills of AFK victims and the deaths of the player shown aren't
 bool DemoPlanner::IsFrag(const DemoKill& kill) const
 {
     const DemoWatch *shown = LastAt(demo.watches, &DemoWatch::time, kill.time);
 
-    return kill.killer.name && !kill.teamKill && kill.weapon != DemoWeapon::Grenade
+    return kill.killer.name && !kill.teamKill && kill.weapon != DemoWeapon::Grenade && kill.idle <= IDLE_VICTIM
         && !(shown && IsSame(shown->player, kill.victim));
 }
 
@@ -230,8 +231,7 @@ bool DemoPlanner::IsStreak(const DemoKill& kill) const
     return AnyNear(
         kill,
         GREAT_STREAK,
-        [&](const DemoKill& other)
-        { return IsSame(other.killer, kill.killer) && IsFrag(other) && other.idle <= GREAT_IDLE; }
+        [&](const DemoKill& other) { return IsSame(other.killer, kill.killer) && IsFrag(other); }
     );
 }
 
@@ -239,7 +239,7 @@ bool DemoPlanner::IsGreat(const DemoKill& kill) const
 {
     const bool isSlow = kill.weapon == DemoWeapon::Sniper && kill.scope > GREAT_SCOPE && kill.speed <= GREAT_SPEED;
 
-    return kill.idle <= GREAT_IDLE && (!isSlow || IsStreak(kill));
+    return !isSlow || IsStreak(kill);
 }
 
 // none when the killer isn't shown and can't be filmed: their victim has to be in the demo too
