@@ -255,6 +255,7 @@ void CG_DemoView_Snapshot(snapshot_t *snap)
     cgi.DemoView(snap->serverTime, &view);
     own      = view.client == ps->clientNum;
     followed = !own && (ps->pm_flags & FOLLOWING) == FOLLOWING && view.client == ps->stats[STAT_INFOCLIENT];
+    CG_DemoGuns(snap, view.type != DEMOVIEW_RECORDED && !own && !followed);
     if (view.type == DEMOVIEW_RECORDED || (view.type == DEMOVIEW_EYES && own) || (ps->pm_flags & PMF_INTERMISSION)) {
         return;
     }

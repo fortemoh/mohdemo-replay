@@ -726,11 +726,13 @@ extern "C" {
     void           CG_DemoSkin(const entityState_t *es, refEntity_t *model);
     qboolean       CG_DemoHides(const char *cmd);
     qboolean       CG_DemoHidesHudText(const char *text);
+    void           CG_DemoGuns(snapshot_t *snap, qboolean add); // Replay: cg_demoguns.c
     void           CG_DemoAim(float kick[2]); // Replay: cg_demoaim.c
     float          CG_DemoScope(const snapshot_t *snap, const entityState_t *pl);
     void           CG_FollowEyes_Init(void);
     entityState_t *CG_FollowEyes_Player(snapshot_t *snap, int client, const vec3_t origin);
     qboolean       CG_FollowEyes_OnTurret(const entityState_t *pl);
+    const char    *CG_FollowEyes_ModelArg(dtiki_t *tiki, const char *key);
     const entityState_t *CG_FollowEyes_Weapon(const snapshot_t *snap, const entityState_t *pl, dtiki_t **tikiOut);
     void           CG_FollowEyes_Snapshot(snapshot_t *snap);
     void           CG_FollowEyes_Shot(const vec3_t start, const vec3_t end);

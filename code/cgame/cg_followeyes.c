@@ -308,12 +308,12 @@ float CG_FollowEyes_VMAnimStart(int changed, qboolean *newView)
 
 /*
 ===============
-FE_ServerInitArg
+CG_FollowEyes_ModelArg
 
 An argument of the model's server init commands ("name", "weapontype"), read from the client's copy
 ===============
 */
-static const char *FE_ServerInitArg(dtiki_t *tiki, const char *key)
+const char *CG_FollowEyes_ModelArg(dtiki_t *tiki, const char *key)
 {
     int i;
 
@@ -381,7 +381,7 @@ static int FE_Crosshair(dtiki_t *tiki, const playerState_t *ps)
         return 0;
     }
 
-    arg = FE_ServerInitArg(tiki, "classname");
+    arg = CG_FollowEyes_ModelArg(tiki, "classname");
     if (arg && !Q_stricmp(arg, "InventoryItem")) {
         return 0;
     }
@@ -390,19 +390,19 @@ static int FE_Crosshair(dtiki_t *tiki, const playerState_t *ps)
         return 1;
     }
 
-    arg = FE_ServerInitArg(tiki, "dmcrosshair");
+    arg = CG_FollowEyes_ModelArg(tiki, "dmcrosshair");
     if (!arg) {
-        arg = FE_ServerInitArg(tiki, "crosshair");
+        arg = CG_FollowEyes_ModelArg(tiki, "crosshair");
     }
     if (!arg || !atoi(arg)) {
         return 0;
     }
 
-    arg     = FE_ServerInitArg(tiki, "maxfiremovement");
+    arg     = CG_FollowEyes_ModelArg(tiki, "maxfiremovement");
     maxFire = arg ? atof(arg) : 1;
-    arg     = FE_ServerInitArg(tiki, "dmmovementspeed");
+    arg     = CG_FollowEyes_ModelArg(tiki, "dmmovementspeed");
     if (!arg) {
-        arg = FE_ServerInitArg(tiki, "movementspeed");
+        arg = CG_FollowEyes_ModelArg(tiki, "movementspeed");
     }
     moveSpeed = arg ? atof(arg) : 1;
 
@@ -657,7 +657,7 @@ Whether a model's server class is the one named
 */
 static qboolean FE_IsClass(dtiki_t *tiki, const char *classname)
 {
-    const char *arg = FE_ServerInitArg(tiki, "classname");
+    const char *arg = CG_FollowEyes_ModelArg(tiki, "classname");
 
     return arg && !Q_stricmp(arg, classname);
 }
@@ -694,8 +694,8 @@ const entityState_t *CG_FollowEyes_Weapon(const snapshot_t *snap, const entitySt
         }
 
         tiki = cgi.R_Model_GetHandle(cgs.model_draw[es->modelindex]);
-        if (FE_ServerInitArg(tiki, "name")
-            && (FE_ServerInitArg(tiki, "weapontype") || FE_IsClass(tiki, "CarryableTurret"))) {
+        if (CG_FollowEyes_ModelArg(tiki, "name")
+            && (CG_FollowEyes_ModelArg(tiki, "weapontype") || FE_IsClass(tiki, "CarryableTurret"))) {
             *tikiOut = tiki;
             return es;
         }
@@ -1222,7 +1222,7 @@ static void FE_Turret(snapshot_t *snap, playerState_t *ps, int follow, int playe
     fe.turretShots = fe_numShots;
 
     tiki = cgi.R_Model_GetHandle(cgs.model_draw[turret->modelindex]);
-    item = FE_ItemIndex(FE_ServerInitArg(tiki, "name"));
+    item = FE_ItemIndex(CG_FollowEyes_ModelArg(tiki, "name"));
     if (item > 0) {
         ps->activeItems[1] = item;
     }
@@ -1245,10 +1245,10 @@ static void FE_Turret(snapshot_t *snap, playerState_t *ps, int follow, int playe
     // their view: the turret's camera (TurretGun::P_ThinkActive, with g_turretcameras 1, the default) at the
     // turret, its view offset turned with their aim, shaken for a moment by each shot (P_ApplyFiringViewJitter),
     // as wide as the server zoomed them (ToggleZoom(80))
-    arg = FE_ServerInitArg(tiki, "viewOffset");
+    arg = CG_FollowEyes_ModelArg(tiki, "viewOffset");
     if (arg && sscanf(arg, "%f %f %f", &ofs[0], &ofs[1], &ofs[2]) == 3) {
         if (shot) {
-            arg             = FE_ServerInitArg(tiki, "viewjitter");
+            arg             = CG_FollowEyes_ModelArg(tiki, "viewjitter");
             fe.turretJitter = arg ? atof(arg) : 0;
         }
         ps->pm_flags |= PMF_CAMERA_VIEW | PMF_TURRET;
@@ -1595,12 +1595,12 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
     if (weapon) {
         const frameInfo_t *fi = NULL;
 
-        item = FE_ItemIndex(FE_ServerInitArg(tiki, "name"));
+        item = FE_ItemIndex(CG_FollowEyes_ModelArg(tiki, "name"));
         if (item > 0) {
             ps->activeItems[1] = item;
         }
-        if (FE_ServerInitArg(tiki, "weapontype")) {
-            ps->stats[STAT_EQUIPPED_WEAPON] = FE_WeaponClass(FE_ServerInitArg(tiki, "weapontype"));
+        if (CG_FollowEyes_ModelArg(tiki, "weapontype")) {
+            ps->stats[STAT_EQUIPPED_WEAPON] = FE_WeaponClass(CG_FollowEyes_ModelArg(tiki, "weapontype"));
         } else {
             // an item (the packed MG42): its class is its place among their items (Player::UpdateStats, ITEM1 on),
             // not sent; any item's gives the same first-person animations (CG_GetVMAnimPrefixIndex)
