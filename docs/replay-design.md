@@ -96,9 +96,10 @@ has played), `recording`, `frames`, `error` (the last failure, in words). The ap
 - **Health and ammo**: only when the demo has them. Never estimated.
 - **Crosshair**: through each shot, from the shooter's aim, their gun's own kick
   and spread (its `viewkick`, `dmbulletspread`, `dmfirespreadmult`).
-- **Scope**: the real one when the demo has it. For a player it doesn't show, one
-  decided by the evidence (a scoped shot has a small part of the spread:
-  `dmzoomspreadmult`), aimed by the crosshair above, not by code of its own.
+- **Scope**: the real one when the demo has it. For a player it doesn't show, from
+  their eyes, one decided in the index (`DemoShot::scopeTime`) by how near to their
+  aim the shot went, from when they stopped running or turning; aimed by the crosshair
+  above, not by code of its own.
 - **Hidden**: chat, pickups, comings and goings, what the server told of the bombs,
   server ads, the menus and settings a server gave the recorder, and the icons over
   heads, in `cg_demoview.c`.
@@ -116,15 +117,10 @@ the same clips but where the old one is known to be wrong, over real demos.
 
 ## Left to do: the view
 
-The cameras, the hits, the hidden messages, the health and ammo and the crosshair are
-done. In this order, each usable without the next:
+All but these is done. In this order, each usable without the next:
 
-1. **Scope** for a player the demo doesn't show: a sniper shot of 450 units or more
-   that goes within 0.52 degrees of their aim, or of 900 or more. Right for 90% of
-   666 sniper kills whose scope the demo tells (over 1000 units alone: 78%). With one,
-   `CG_DemoScatter` has to know, so that the crosshair is right on the shot.
-2. Clip numbers, skins (`cg_followedModel`, `cg_followedGermanModel`), `cl_censor`.
-3. **Doors** by a player the demo doesn't show, where the recorder can't see them:
+1. Clip numbers, skins (`cg_followedModel`, `cg_followedGermanModel`), `cl_censor`.
+2. **Doors** by a player the demo doesn't show, where the recorder can't see them:
    they aren't in the snapshots, and leave a hole in the wall.
 
 How the view works: `CG_DemoView_Snapshot` rewrites each snapshot that isn't shown as
@@ -133,7 +129,7 @@ the playerstate has no one's number (`ENTITYNUM_NONE`), so that everyone is draw
 heard as another. `CL_HudPlayerState()` is the one the HUD is of. Health the demo
 doesn't have is `DEMO_NO_HEALTH`.
 
-`demoView_t` also has `gunTime`; `CL_DemoClipNumber()` is there for 2.
+`demoView_t` also has `gunTime`; `CL_DemoClipNumber()` is there for 1.
 
 Known: recording 1080p with a fast encoder is slower than the old project (16 s
 against 6 s for a 15 s clip); the HUD's counts of the alive can be wrong after a

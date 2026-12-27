@@ -98,6 +98,7 @@ struct DemoShot {
     int    aimTimes[3] = {};
     float  aims[3][2]  = {};
     float  speed       = 0;
+    int    scopeTime   = 0; // from when the shooter had a scope on, by how they moved and shot, 0 for none
 };
 
 struct DemoIndex {

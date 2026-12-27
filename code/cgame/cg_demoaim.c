@@ -22,6 +22,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // cg_demoaim.c: where the crosshair was as a player shot, seen from their eyes in a demo
 //
+// And when a player the demo doesn't show had a scope on (CG_DemoScope).
+//
 // Their screen showed their aim, which the demo has 20 times a second, and the kick of their gun, which it
 // doesn't: their game worked it out after each shot, and sent their eyes with it. Each shot went where the
 // crosshair was, give or take what its gun scatters. So the shots of the demo, known ahead (cgi.DemoShots),
@@ -47,6 +49,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // of its own snapshot, 500 shots of 3 demos went as far from the crosshair as their guns scatter (half of the first
 // 0.6 deg, of those in a burst 1.5), with others further
 #define KICK_DELAY 50
+
+// msec a scope stays on after its shot, the middle of 1,783 real ones, and is on before at most
+#define SCOPE_AFTER  200
+#define SCOPE_BEFORE 3000
 
 // msec of shots before now that can still have an effect
 #define SHOTS_PAST 2000
@@ -114,6 +120,46 @@ static float CG_DemoGunValue(const dtiki_t *tiki, const char *name, int arg, flo
 
 /*
 ===============
+CG_DemoScope
+
+The zoom of the scope a player the demo doesn't show has on, 0 for none: from when the demo's index has it come on for
+a shot, till a moment after, but not while they reload or change guns
+===============
+*/
+float CG_DemoScope(const snapshot_t *snap, const entityState_t *pl)
+{
+    static const char *const busy[] = {"reload", "_raise", "_lower"};
+    dtiki_t                 *body   = cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex]);
+    demoShotInfo_t           shots[8];
+    dtiki_t                 *gun;
+    int                      num, i, j;
+
+    if (pl->eFlags & EF_DEAD) {
+        return 0;
+    }
+
+    num = cgi.DemoShots(
+        pl->number, snap->serverTime + SHOT_AHEAD - SCOPE_AFTER, snap->serverTime + SCOPE_BEFORE, shots, ARRAY_LEN(shots)
+    );
+    for (i = 0; i < num && (!shots[i].scopeTime || shots[i].scopeTime >= snap->serverTime); i++) {}
+    if (i == num || !CG_FollowEyes_Weapon(snap, pl, &gun)) {
+        return 0;
+    }
+
+    for (i = 0; body && i < MAX_FRAMEINFOS; i++) {
+        const char *anim = pl->frameInfo[i].weight > 0.3f ? cgi.Anim_NameForNum(body, pl->frameInfo[i].index) : NULL;
+
+        for (j = 0; anim && j < (int)ARRAY_LEN(busy); j++) {
+            if (strstr(anim, busy[j])) {
+                return 0;
+            }
+        }
+    }
+    return CG_DemoGunValue(gun, "zoom", 1, 0);
+}
+
+/*
+===============
 CG_DemoReadGun
 
 What a gun's file has of its kick and scatter
@@ -170,7 +216,8 @@ static void CG_DemoScatter(int shot, float scatter[2])
 {
     const gun_t *gun    = &aim.gun;
     const float  still  = 1 - Q_min(1, aim.shots[shot].speed / RUN_SPEED);
-    const float  zoomed = cg.snap->ps.stats[STAT_INZOOM] ? 1 + still * (gun->spreadZoom - 1) : 1;
+    const float  scoped = cg.snap->ps.stats[STAT_INZOOM] || aim.shots[shot].scopeTime;
+    const float  zoomed = scoped ? 1 + still * (gun->spreadZoom - 1) : 1;
     float        burst  = 0;
     int          i;
 

@@ -476,6 +476,7 @@ int CL_DemoShots(int client, int startTime, int endTime, demoShotInfo_t *shots, 
         info.hitClient = shot->hitClient;
         info.killed    = shot->killed;
         info.speed     = shot->speed;
+        info.scopeTime = shot->scopeTime ? shot->scopeTime + demo.startTime : 0;
         VectorCopy(shot->start, info.start);
         VectorCopy(shot->end, info.end);
         VectorCopy(shot->hit, info.hit);

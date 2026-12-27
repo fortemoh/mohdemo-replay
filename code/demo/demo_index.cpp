@@ -55,6 +55,21 @@ static constexpr float SHOT_FROM = 32;
 // the shots of a fight are at most this far apart, in msec
 static constexpr int FIGHT_GAP = 3000;
 
+// Whether a shot had a scope on: it goes this near to the aim, in degrees, or this far and not much off it. Right
+// for 88% of 2,862 shots of players whose scope the demo has, and 89% of those that hit.
+static constexpr float SCOPED_AWAY     = 0.4f;
+static constexpr float SCOPED_FAR      = 1200;
+static constexpr float SCOPED_FAR_AWAY = 1.5f;
+
+// No one runs or turns this fast with a scope on (95% of their snapshots, in degrees a second), so it came on once
+// they no longer did, this long before the shot, in msec: half of 1,644 real ones came on within 0.3 s of that
+static constexpr float SCOPE_RUN   = 150;
+static constexpr float SCOPE_TURN  = 120;
+static constexpr int   SCOPE_LEAST = 350;
+static constexpr int   SCOPE_MOST  = 2550;
+// and it's back on at the earliest this long after the shot before
+static constexpr int   SCOPE_AGAIN = 800;
+
 namespace
 {
     struct Snapshot {
@@ -100,6 +115,8 @@ namespace
         int team      = TEAM_NONE; // as last seen
         int inputTime = 0;         // the last snapshot that shows them giving input
         int seenSince = 0;         // the first of the snapshots they're in without a break
+        int hurryTime = 0;         // the last snapshot they ran or turned too fast in to have a scope on
+        int shotTime  = -SCOPE_AGAIN;
     };
 
     struct PendingKill {
@@ -644,6 +661,19 @@ static bool IsIdle(const entityState_t& before, const entityState_t& now)
         && !memcmp(now.bone_angles, before.bone_angles, BODY_BONES * sizeof(vec3_t));
 }
 
+static float DistanceAcross(const vec3_t a, const vec3_t b)
+{
+    return std::hypot(a[0] - b[0], a[1] - b[1]);
+}
+
+static bool IsHurrying(const entityState_t& before, const entityState_t& now, int msec)
+{
+    const float seconds = std::max(msec, 1) / 1000.0f;
+
+    return DistanceAcross(now.origin, before.origin) > SCOPE_RUN * seconds
+        || std::fabs(AngleSubtract(now.angles[YAW], before.angles[YAW])) > SCOPE_TURN * seconds;
+}
+
 void DemoReader::UpdatePlayers()
 {
     // the recorder's stats stay theirs while they follow someone
@@ -666,6 +696,9 @@ void DemoReader::UpdatePlayers()
             }
             if (!before) {
                 player.seenSince = now;
+            }
+            if (!before || IsHurrying(*before, entity, next.time - last->time)) {
+                player.hurryTime = now;
             }
             if (!before || !IsIdle(*before, entity)) {
                 player.inputTime = now;
@@ -875,9 +908,18 @@ void DemoReader::ReadPellets(msg_t *msg)
     }
 }
 
-static float DistanceAcross(const vec3_t a, const vec3_t b)
+static bool IsScoped(const DemoShot& shot)
 {
-    return std::hypot(a[0] - b[0], a[1] - b[1]);
+    const vec3_t angles = {shot.aims[1][PITCH], shot.aims[1][YAW], 0};
+    vec3_t       aim, line;
+
+    AngleVectors(angles, aim, nullptr, nullptr);
+    VectorSubtract(shot.point, shot.start, line);
+
+    const float distance = VectorNormalize(line);
+    const float away     = RAD2DEG(std::acos(std::min(DotProduct(aim, line), 1.0f)));
+
+    return away < SCOPED_AWAY || (distance >= SCOPED_FAR && away < SCOPED_FAR_AWAY);
 }
 
 // The shooter is whoever stands where it starts: their eyes
@@ -921,6 +963,14 @@ void DemoReader::AddShot(const vec3_t start, const vec3_t end, bool canBeScoped)
                 DistanceAcross(last->Player(shot.client)->origin, from->origin) * 1000 / (last->time - before->time);
         }
     }
+
+    PlayerTrack& shooter = players[shot.client];
+    if (shot.scopedGun && IsScoped(shot)) {
+        const int from = std::max(shooter.hurryTime, shooter.shotTime + SCOPE_AGAIN);
+
+        shot.scopeTime = std::clamp(from, shot.time - SCOPE_MOST, shot.time - SCOPE_LEAST);
+    }
+    shooter.shotTime = shot.time;
     index.shots.push_back(shot);
 }
 

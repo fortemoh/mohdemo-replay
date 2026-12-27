@@ -103,9 +103,11 @@ CG_DemoMakePlayerState
 Makes ps that of a player the demo only has the entity of. What the game shows of the match stays the recorder's
 ===============
 */
-static void CG_DemoMakePlayerState(playerState_t *ps, const entityState_t *pl, int serverTime)
+static void CG_DemoMakePlayerState(snapshot_t *snap, const entityState_t *pl)
 {
-    const int msec = serverTime - made.serverTime;
+    playerState_t *ps   = &snap->ps;
+    const int      msec = snap->serverTime - made.serverTime;
+    const float    zoom = CG_DemoScope(snap, pl);
     vec3_t    mins, maxs;
 
     if (pl->number != made.client || msec <= 0 || msec > 1000) {
@@ -131,7 +133,7 @@ static void CG_DemoMakePlayerState(playerState_t *ps, const entityState_t *pl, i
     ps->clientNum = cg.clientNum;
     ps->pm_type   = PM_NORMAL;
     ps->pm_flags &= PMF_NO_HUD | PMF_NO_WEAPONBAR;
-    ps->fov                           = cg_fov->value;
+    ps->fov                           = zoom ? zoom : cg_fov->value;
     ps->stats[STAT_INFOCLIENT_HEALTH] = pl->eFlags & EF_DEAD ? 0 : DEMO_NO_HEALTH;
     ps->stats[STAT_WEAPONS]           = 0;
     ps->stats[STAT_EQUIPPED_WEAPON]   = 0;
@@ -148,7 +150,7 @@ static void CG_DemoMakePlayerState(playerState_t *ps, const entityState_t *pl, i
     VectorSet4(ps->blend, 0, 0, 0, 0);
 
     made.client     = pl->number;
-    made.serverTime = serverTime;
+    made.serverTime = snap->serverTime;
     made.pitch      = ps->viewangles[PITCH];
     VectorCopy(pl->origin, made.origin);
 }
@@ -187,7 +189,7 @@ void CG_DemoView_Snapshot(snapshot_t *snap)
     if (own) {
         ps->stats[STAT_INFOCLIENT_HEALTH] = ps->stats[STAT_HEALTH] * 100 / Q_max(1, ps->stats[STAT_MAXHEALTH]);
     } else if (!followed) {
-        CG_DemoMakePlayerState(ps, pl, snap->serverTime);
+        CG_DemoMakePlayerState(snap, pl);
         // the parts of the level the recorder can't see are drawn too
         memset(snap->areamask, 0, sizeof(snap->areamask));
     }

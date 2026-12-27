@@ -94,6 +94,7 @@ extern "C" {
         int    aimTimes[3]; // the shooter's pitch and yaw in the snapshot before, its own and the next, 0 for none
         float  aims[3][2];
         float  speed;
+        int    scopeTime; // from when the shooter had a scope on, 0 for none
     } demoShotInfo_t;
 
     typedef struct stopWatch_s {
