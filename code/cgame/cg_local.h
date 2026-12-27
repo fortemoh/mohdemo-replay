@@ -728,6 +728,7 @@ extern "C" {
     qboolean       CG_DemoHidesHudText(const char *text);
     void           CG_DemoGuns(snapshot_t *snap, qboolean add); // Replay: cg_demoguns.c
     void           CG_DemoAim(float kick[2]); // Replay: cg_demoaim.c
+    void           CG_DemoAim_Behind(int client, const vec3_t eye, vec3_t angles);
     float          CG_DemoScope(const snapshot_t *snap, const entityState_t *pl);
     void           CG_FollowEyes_Init(void);
     entityState_t *CG_FollowEyes_Player(snapshot_t *snap, int client, const vec3_t origin);

@@ -430,3 +430,59 @@ void CG_DemoAim(float kick[2])
         kick[j] += sum[j] + AngleSubtract(angles[j], cg.predicted_player_state.viewangles[j]);
     }
 }
+
+/*
+===============
+CG_DemoAim_Behind
+
+Eases a zoomed camera behind an unshown sniper onto where their scoped shot went, so the target stays centered at 4x
+zoom instead of drifting with quantized bone angles
+===============
+*/
+void CG_DemoAim_Behind(int client, const vec3_t eye, vec3_t angles)
+{
+    demoShotInfo_t shots[8];
+    int            num, i, j;
+
+    if (client < 0 || client >= MAX_CLIENTS) {
+        return;
+    }
+    num = cgi.DemoShots(
+        client, cg.time + SHOT_AHEAD - SCOPE_AFTER, cg.time + SCOPE_BEFORE, shots, ARRAY_LEN(shots)
+    );
+    for (i = 0; i < num; i++) {
+        const demoShotInfo_t *shot = &shots[i];
+        vec3_t                target, dir, went;
+        float                 frac;
+
+        if (!shot->scopeTime || shot->scopeTime > cg.time) {
+            continue;
+        }
+        VectorCopy(shot->hitClient >= 0 ? shot->point : shot->end, target);
+        if (shot->hitClient >= 0 && shot->hitClient < MAX_CLIENTS && cg_entities[shot->hitClient].currentValid) {
+            vec3_t drawn;
+
+            CG_CalcEntityLerpPositions(&cg_entities[shot->hitClient]);
+            VectorAdd(cg_entities[shot->hitClient].lerpOrigin, shot->hit, drawn);
+            if (Distance(drawn, target) <= SHOT_NEAR) {
+                VectorCopy(drawn, target);
+            }
+        }
+        VectorSubtract(target, eye, dir);
+        if (VectorLength(dir) < SHOT_NEAR) {
+            return;
+        }
+        vectoangles(dir, went);
+        if (Square(AngleSubtract(went[0], angles[0])) + Square(AngleSubtract(went[1], angles[1])) > Square(SHOT_FAR)) {
+            return;
+        }
+
+        frac = (float)(cg.time - shot->scopeTime) / Q_max(1, shot->time - SHOT_AHEAD - shot->scopeTime);
+        frac = Q_clamp_float(frac, 0, 1);
+        frac = frac * frac * (3 - 2 * frac);
+        for (j = 0; j < 2; j++) {
+            angles[j] += frac * AngleSubtract(went[j], angles[j]);
+        }
+        return;
+    }
+}

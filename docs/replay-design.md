@@ -96,14 +96,15 @@ has played), `recording`, `frames`, `error` (the last failure, in words). The ap
 - **Health and ammo**: only when the demo has them. Never estimated.
 - **Crosshair**: through each shot, from the shooter's aim, their gun's own kick
   and spread (its `viewkick`, `dmbulletspread`, `dmfirespreadmult`).
-- **Scope**: the real one when the demo has it. For a player it doesn't show, from
-  their eyes, one decided in the index (`DemoShot::scopeTime`) by how near to their
-  aim the shot went, from when they stopped running or turning; aimed by the crosshair
-  above, not by code of its own.
-- **Hidden**: chat, pickups, comings and goings, what the server told of the bombs,
-  server ads, middle-of-the-screen messages other than round results, the menus and
-  settings a server gave the recorder, and the icons over heads, in `cg_demoview.c`
-  and `cl_demo.cpp`.
+- **Scope**: the real one when the demo has it. For a player it doesn't show, one
+  decided in the index (`DemoShot::scopeTime`) by how near to their aim the shot went,
+  from when they stopped running or turning; from their eyes with the crosshair above,
+  and from behind by zooming the camera as a spectator sees it (`cg_demoscope 0` turns
+  behind-camera zoom off).
+- **Hidden**: chat, pickups, comings and goings, what the server told of the bombs
+  and their stopwatch, server ads, `"SLOW SERVER"`, middle-of-the-screen messages
+  other than round results, the menus and settings a server gave the recorder, and
+  the icons over heads, in `cg_demoview.c` and `cl_demo.cpp`.
 - **Doors**: by a player the demo doesn't show, those the recorder couldn't see are put
   in, closed, as the level started with them.
 - **Guns**: a player the demo has without the gun their body holds gets it back
@@ -134,6 +135,4 @@ the playerstate has no one's number (`ENTITYNUM_NONE`), so that everyone is draw
 heard as another. `CL_HudPlayerState()` is the one the HUD is of. Health the demo
 doesn't have is `DEMO_NO_HEALTH`.
 
-Known: the HUD's counts of the alive can be wrong after a jump; "SLOW SERVER" can
-flash after a level change; memory grows 1.3 MB a demo.
 Never tried: macOS, Windows, the app on a real desktop.

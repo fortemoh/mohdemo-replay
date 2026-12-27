@@ -282,8 +282,14 @@ void CG_DemoView_Snapshot(snapshot_t *snap)
         return;
     }
 
-    ps->clientNum              = ENTITYNUM_NONE;
-    ps->fov                    = cg_fov->value;
+    ps->clientNum = ENTITYNUM_NONE;
+    if (!cgi.Cvar_Get("cg_demoscope", "1", 0)->integer) {
+        ps->fov = cg_fov->value;
+    } else if (ps->stats[STAT_INZOOM] > 0 && ps->stats[STAT_INZOOM] < 60) {
+        ps->fov = ps->stats[STAT_INZOOM];
+    } else if (ps->fov <= 0 || ps->fov >= 60) {
+        ps->fov = cg_fov->value;
+    }
     ps->fLeanAngle             = AngleNormalize180(pl->bone_angles[PELVIS_TAG][ROLL]) / 0.8f;
     ps->stats[STAT_INZOOM]     = 0;
     ps->stats[STAT_CROSSHAIR]  = 0;
@@ -323,6 +329,9 @@ void CG_DemoView_Camera(void)
         cg.camera_angles[i] = LerpAngle(ps->viewangles[i], next->viewangles[i], f);
     }
     eye[2] += ps->viewheight + f * (next->viewheight - ps->viewheight);
+    if (cg.camera_fov < 60 && ps->stats[STAT_INFOCLIENT_HEALTH] == DEMO_NO_HEALTH) {
+        CG_DemoAim_Behind(client, eye, cg.camera_angles);
+    }
 
     AngleVectors(cg.camera_angles, forward, right, up);
     VectorMA(eye, BEHIND_FORWARD, forward, end);
