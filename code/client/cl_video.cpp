@@ -128,7 +128,7 @@ void CL_VideoInit(void)
     cl_videoFFmpeg = Cvar_Get("cl_videoFFmpeg", "ffmpeg", CVAR_ARCHIVE | CVAR_PROTECTED);
     // how it encodes the pictures and the sound
     cl_videoOptions = Cvar_Get(
-        "cl_videoOptions", "-c:v libx264 -preset faster -crf 20 -pix_fmt yuv420p", CVAR_ARCHIVE | CVAR_PROTECTED
+        "cl_videoOptions", "-c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p", CVAR_ARCHIVE | CVAR_PROTECTED
     );
     cl_videoSoundOptions = Cvar_Get("cl_videoSoundOptions", "-c:a aac -b:a 192k", CVAR_ARCHIVE | CVAR_PROTECTED);
 }
