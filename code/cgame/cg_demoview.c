@@ -455,6 +455,9 @@ qboolean CG_DemoHides(const char *cmd)
     if (!cg.demoPlayback) {
         return qfalse;
     }
+    if (!strcmp(cmd, "svlag") || !strcmp(cmd, "stopwatch")) {
+        return qtrue;
+    }
     if (cg.demoJumped && (stuffed || strstr(cmd, "print"))) {
         return qtrue;
     }
