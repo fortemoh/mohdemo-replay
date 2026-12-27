@@ -500,6 +500,14 @@ static float EX_Bottom(const rlView_t& v)
     return v.dh - (style->integer == 2 ? 88.0f : 24.0f) - (follow->integer ? COMP_FOLLOW_H + 8.0f : 0.0f);
 }
 
+// Replay: the same, in pixels
+float UI_Extras_BottomFree(void)
+{
+    const rlView_t v = EX_HudView();
+
+    return EX_Bottom(v) * v.s;
+}
+
 void UI_DrawStatusIcon(int icon, qboolean raised)
 {
     const rlView_t v = EX_HudView();

@@ -103,6 +103,11 @@ has played), `recording`, `frames`, `error` (the last failure, in words). The ap
 - **Hidden**: chat, pickups, comings and goings, what the server told of the bombs,
   server ads, the menus and settings a server gave the recorder, and the icons over
   heads, in `cg_demoview.c`.
+- **Clip numbers**: a clip's, from its line in the list, at the bottom of the screen.
+- **Skins**: `cg_followedModel` and `cg_followedGermanModel` for whoever is seen from
+  behind. With force models, any can be forced: a demo has no server to ask.
+- **Censored words**: `cl_censor`, starred out of names and messages as they're read
+  from the demo (`cl_censor.cpp`).
 
 ## Dropped
 
@@ -117,19 +122,14 @@ the same clips but where the old one is known to be wrong, over real demos.
 
 ## Left to do: the view
 
-All but these is done. In this order, each usable without the next:
-
-1. Clip numbers, skins (`cg_followedModel`, `cg_followedGermanModel`), `cl_censor`.
-2. **Doors** by a player the demo doesn't show, where the recorder can't see them:
-   they aren't in the snapshots, and leave a hole in the wall.
+All but this is done: **doors** by a player the demo doesn't show, where the recorder
+can't see them. They aren't in the snapshots, and leave a hole in the wall.
 
 How the view works: `CG_DemoView_Snapshot` rewrites each snapshot that isn't shown as
 recorded into what a server sends someone who follows the player shown. From behind,
 the playerstate has no one's number (`ENTITYNUM_NONE`), so that everyone is drawn and
 heard as another. `CL_HudPlayerState()` is the one the HUD is of. Health the demo
 doesn't have is `DEMO_NO_HEALTH`.
-
-`demoView_t` also has `gunTime`; `CL_DemoClipNumber()` is there for 1.
 
 Known: recording 1080p with a fast encoder is slower than the old project (16 s
 against 6 s for a 15 s clip); the HUD's counts of the alive can be wrong after a

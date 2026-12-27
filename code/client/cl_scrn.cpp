@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "client.h"
 #include "cl_ui.h"
+#include "cl_demo.h"	// Replay:
 
 qboolean	scr_initialized;		// ready to draw
 stereoFrame_t	s_scr_stereoFrame;
@@ -164,6 +165,7 @@ void UpdateStereoSide( stereoFrame_t s ) {
 	s_scr_stereoFrame = s;
 	re.BeginFrame( s );
 	UI_Update();
+	CL_DemoDrawNumber();	// Replay:
 }
 
 /*

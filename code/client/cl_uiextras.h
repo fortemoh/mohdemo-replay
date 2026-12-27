@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 void UI_DrawZoomOverlay(int type, float alpha, const refdef_t *view);
 // a status icon (the cgame's: UI_ICON_*), PAUSED raised over a faded screen
 void UI_DrawStatusIcon(int icon, qboolean raised);
+float UI_Extras_BottomFree(void); // Replay:
 // the lagometer (the cgame's cg_lagometer: 1 the graph, 2 compact)
 void UI_DrawLagometer(int style);
 // the quick messages' menu (the cgame's: its title, NULL the groups', its

@@ -40,8 +40,12 @@ void CL_DemoClearState(void);
 // what's read isn't shown nor played
 bool CL_DemoSeeking(void);
 
-// the number the clip playing is to be shown with, 0 for none
-int CL_DemoClipNumber(void);
+// the number of the clip playing, if it's to be shown, over all the rest
+void CL_DemoDrawNumber(void);
+
+// stars the words of cl_censor out: of a command of the server, and of the players' names in the gamestate
+void CL_DemoCensorCommand(char *command);
+void CL_DemoCensorNames(void);
 
 // cgame's
 void CL_DemoView(int serverTime, demoView_t *view);
