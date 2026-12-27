@@ -527,6 +527,13 @@ Just adds default parameters that cgame doesn't need to know about
 ====================
 */
 void CL_CM_LoadMap( const char *mapname, int *checksum ) {
+	if ( !com_sv_running->integer ) {
+		if ( re.SetWorldVisData ) {
+			re.SetWorldVisData( NULL );
+		}
+		CM_ClearMap();
+		Hunk_Clear();
+	}
 	CM_LoadMap( mapname, qtrue, checksum );
 	// prepare world vis data
 	re.SetWorldVisData(CM_VisibilityPointer());
