@@ -146,6 +146,7 @@ static void CG_DemoMakePlayerState(snapshot_t *snap, const entityState_t *pl)
     ps->stats[STAT_MAXAMMO]           = 0;
     ps->stats[STAT_CLIPAMMO]          = 0;
     ps->stats[STAT_MAXCLIPAMMO]       = 0;
+    ps->stats[STAT_INZOOM]            = 0;
     ps->stats[STAT_DAMAGEDIR]         = 0;
     ps->stats[STAT_ATTACKERCLIENT]    = -1;
     ps->activeItems[1]                = -1;
@@ -285,7 +286,7 @@ void CG_DemoView_Snapshot(snapshot_t *snap)
     ps->clientNum = ENTITYNUM_NONE;
     if (!cgi.Cvar_Get("cg_demoscope", "1", 0)->integer) {
         ps->fov = cg_fov->value;
-    } else if (ps->stats[STAT_INZOOM] > 0 && ps->stats[STAT_INZOOM] < 60) {
+    } else if (own && ps->stats[STAT_INZOOM] > 0 && ps->stats[STAT_INZOOM] < 60) {
         ps->fov = ps->stats[STAT_INZOOM];
     } else if (ps->fov <= 0 || ps->fov >= 60) {
         ps->fov = cg_fov->value;
