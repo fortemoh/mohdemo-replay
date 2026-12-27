@@ -20,11 +20,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 
-// cg_demoguns.c: the guns a demo doesn't have in the hands of players it has
+// cg_demoguns.c: the guns a demo doesn't have in the hands of players it has, and holstered ones hidden
 //
 // A gun is an entity of its own, which the recorder may not have been sent though they were sent the player. What the
 // player's body does still tells what they hold and when it fires ("smg_stand_run_fire"). So the last gun seen in
 // their hands that goes with that is put back, else one of their team's that does, else any of the level's.
+// Weapons some servers' mods attach to players' bodies (not their hands) are left out unless cg_demoholsters is set.
 
 #include "cg_local.h"
 
@@ -213,17 +214,90 @@ static void CG_DemoNoteGun(int held[GUNS_HELD], int model)
 
 /*
 ===============
+CG_DemoBodyTiki
+
+The model of a player's body, falling back to the default when theirs isn't installed
+===============
+*/
+static dtiki_t *CG_DemoBodyTiki(const entityState_t *pl)
+{
+    dtiki_t *tiki = pl->modelindex > 0 && pl->modelindex < MAX_MODELS
+        ? cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex])
+        : NULL;
+
+    if (!tiki) {
+        tiki = cgi.R_Model_GetHandle(cgi.R_RegisterModel(va("models/player/%s.tik", dm_playermodel->resetString)));
+    }
+    return tiki;
+}
+
+/*
+===============
+CG_DemoHolsters
+
+Takes the weapons players carry on their bodies out of the snapshot, unless cg_demoholsters: stock weapon files
+don't put them there, some servers' mods do. What's in their hands stays, and what isn't a weapon, as a clip in a
+reload
+===============
+*/
+static void CG_DemoHolsters(snapshot_t *snap)
+{
+    dtiki_t *body[MAX_CLIENTS] = {0};
+    int      count             = 0;
+    int      i;
+
+    if (cgi.Cvar_Get("cg_demoholsters", "0", 0)->integer) {
+        return;
+    }
+
+    for (i = 0; i < snap->numEntities; i++) {
+        const entityState_t *es = &snap->entities[i];
+
+        if (es->eType == ET_PLAYER && es->number >= 0 && es->number < MAX_CLIENTS) {
+            body[es->number] = CG_DemoBodyTiki(es);
+        }
+    }
+
+    for (i = 0; i < snap->numEntities; i++) {
+        const entityState_t *es        = &snap->entities[i];
+        qboolean             holstered = qfalse;
+
+        if (es->parent >= 0 && es->parent < MAX_CLIENTS && body[es->parent]
+            && es->modelindex > 0 && es->modelindex < MAX_MODELS
+            && !Q_stricmpn(CG_ConfigString(CS_MODELS + es->modelindex), "models/weapons/", 15)) {
+            const char *tag = cgi.Tag_NameForNum(body[es->parent], es->tag_num & TAG_MASK);
+
+            if (tag && Q_stricmp(tag, "tag_weapon_right") && Q_stricmp(tag, "tag_weapon_left")) {
+                holstered = qtrue;
+            }
+        }
+
+        if (!holstered) {
+            if (count != i) {
+                snap->entities[count] = snap->entities[i];
+            }
+            count++;
+        }
+    }
+    snap->numEntities = count;
+}
+
+/*
+===============
 CG_DemoGuns
 
-Takes note of the guns in the players' hands in a snapshot, and with add gives one to those who have none
+Hides holstered weapons on players' bodies, takes note of the guns in their hands in a snapshot, and with add gives
+one to those who have none
 ===============
 */
 void CG_DemoGuns(snapshot_t *snap, qboolean add)
 {
-    const int count = snap->numEntities;
-    dtiki_t  *tiki;
-    int       i;
+    int      count;
+    dtiki_t *tiki;
+    int      i;
 
+    CG_DemoHolsters(snap);
+    count = snap->numEntities;
     for (i = 0; i < count; i++) {
         const entityState_t *pl = &snap->entities[i], *gun;
 

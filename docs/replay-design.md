@@ -107,7 +107,8 @@ has played), `recording`, `frames`, `error` (the last failure, in words). The ap
 - **Doors**: by a player the demo doesn't show, those the recorder couldn't see are put
   in, closed, as the level started with them.
 - **Guns**: a player the demo has without the gun their body holds gets it back
-  (`cg_demoguns.c`), while someone it doesn't show is filmed.
+  (`cg_demoguns.c`), while someone it doesn't show is filmed. Weapons some servers'
+  mods hang on players' bodies are hidden (`cg_demoholsters 1` shows them).
 - **Clip numbers**: a clip's, from its line in the list, at the bottom of the screen.
 - **Skins**: `cg_followedModel` and `cg_followedGermanModel` for whoever is seen from
   behind. With force models, any can be forced: a demo has no server to ask.
