@@ -529,6 +529,9 @@ own frame commands (FE_FrameVMAnim).
 */
 static int FE_TorsoVMAnim(const char *anim)
 {
+    if (!anim) {
+        return -1; // of another model: theirs is new, and not known yet
+    }
     if (strstr(anim, "rechamber")) {
         return VM_ANIM_RECHAMBER;
     }
