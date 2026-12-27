@@ -48,6 +48,8 @@ void CL_DemoCensorCommand(char *command);
 void CL_DemoCensorNames(void);
 // whether a demo doesn't show a message in the middle of the screen
 bool CL_DemoHidesCenterPrint(const char *text);
+// whether a player has died since the current round began, by the demo's index
+bool CL_DemoDeadThisRound(int client);
 
 // cgame's
 void CL_DemoView(int serverTime, demoView_t *view);

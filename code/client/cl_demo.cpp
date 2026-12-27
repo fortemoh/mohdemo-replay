@@ -482,6 +482,36 @@ bool CL_DemoHidesCenterPrint(const char *text)
     return true;
 }
 
+// whether a player has died since the current round began, by the demo's index:
+// a jump into a round skips the death messages that happened before it
+bool CL_DemoDeadThisRound(int client)
+{
+    if (!clc.demoplaying || !demo.startTime || client < 0 || client >= MAX_CLIENTS) {
+        return false;
+    }
+
+    const int now = cl.snap.valid ? cl.snap.serverTime - demo.startTime : CL_DemoTime();
+    int       start = 0;
+
+    for (const DemoRound& round : demo.index.rounds) {
+        if (round.start <= now) {
+            start = round.start;
+        } else {
+            break;
+        }
+    }
+
+    auto kill = std::lower_bound(
+        demo.index.kills.begin(), demo.index.kills.end(), start, [](const DemoKill& k, int time) { return k.time < time; }
+    );
+    for (; kill != demo.index.kills.end() && kill->time <= now; ++kill) {
+        if (kill->victim.client == client) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool CL_DemoReadView(const std::string& name, demoViewType_t *view)
 {
     if (name == "behind") {

@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // and the player's teammates.
 
 #include "client.h"
+#include "cl_demo.h" // Replay:
 #include "cl_ui.h"
 #include "cl_uicomp.h"
 #include "cl_uiextras.h"
@@ -833,8 +834,12 @@ static void Comp_Roster(int gametype)
 
         comp.sbCount = sb->modificationCount;
         sscanf(sb->string, "%d %d %64s", &comp.sbScore[0], &comp.sbScore[1], dead);
-        for (i = 0; dead[i] && i < MAX_CLIENTS; i++) {
-            comp.dead[i] = dead[i] == '1';
+        // in round-mode demos a jump can carry an older round's scores over;
+        // CL_DemoDeadThisRound has this round's deaths from the demo's index
+        if (!clc.demoplaying || (gametype != GT_TEAM_ROUNDS && gametype != GT_OBJECTIVE)) { // Replay:
+            for (i = 0; dead[i] && i < MAX_CLIENTS; i++) {
+                comp.dead[i] = dead[i] == '1';
+            }
         }
     }
     for (i = 0; i < MAX_CLIENTS; i++) {
@@ -865,6 +870,13 @@ static void Comp_Roster(int gametype)
     }
     if (!(ps->pm_flags & PMF_SPECTATING)) {
         comp.dead[ps->clientNum] = ps->stats[STAT_HEALTH] <= 0;
+    }
+    if (clc.demoplaying && (gametype == GT_TEAM_ROUNDS || gametype == GT_OBJECTIVE)) { // Replay:
+        for (i = 0; i < MAX_CLIENTS; i++) {
+            if (CL_DemoDeadThisRound(i)) {
+                comp.dead[i] = qtrue;
+            }
+        }
     }
     // (the snapshot's own player's uniform: ours, or the followed player's through their eyes)
     if (ps->stats[STAT_TEAM] == TEAM_ALLIES || ps->stats[STAT_TEAM] == TEAM_AXIS) {
