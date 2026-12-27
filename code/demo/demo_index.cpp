@@ -48,8 +48,9 @@ static constexpr float SHOT_HIT_ACROSS = 32;
 static constexpr float SHOT_HIT_DOWN   = 16;
 static constexpr float SHOT_HIT_UP     = 112;
 
-// how far across from their origin a player's shots start at most
-static constexpr float SHOT_FROM = 96;
+// how far across from their origin a player's shots start at most: 99% of 178,000 within 24, and further ones as
+// often at any distance, of others who aren't in the demo then
+static constexpr float SHOT_FROM = 32;
 
 // the shots of a fight are at most this far apart, in msec
 static constexpr int FIGHT_GAP = 3000;

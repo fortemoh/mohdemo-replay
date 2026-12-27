@@ -33,7 +33,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <unistd.h>
 
 // the number changes with what an index has or how it's packed: those before are made again
-static const std::string FILE_HEADER = "mohdemo index 1\n";
+static const std::string FILE_HEADER = "mohdemo index 2\n";
 
 namespace
 {
