@@ -46,6 +46,8 @@ void CL_DemoDrawNumber(void);
 // stars the words of cl_censor out: of a command of the server, and of the players' names in the gamestate
 void CL_DemoCensorCommand(char *command);
 void CL_DemoCensorNames(void);
+// whether a demo doesn't show a message in the middle of the screen
+bool CL_DemoHidesCenterPrint(const char *text);
 
 // cgame's
 void CL_DemoView(int serverTime, demoView_t *view);

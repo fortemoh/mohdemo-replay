@@ -1062,6 +1062,10 @@ void CL_ParseCenterprint( msg_t *msg ) {
 
 	string = MSG_ReadScrambledString( msg );
 
+	if ( CL_DemoHidesCenterPrint( string ) ) {	// Replay:
+		return;
+	}
+
 	// FIXME
 	UI_UpdateCenterPrint( string, 1.0 );
 }

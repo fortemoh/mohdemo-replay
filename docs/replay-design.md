@@ -101,8 +101,9 @@ has played), `recording`, `frames`, `error` (the last failure, in words). The ap
   aim the shot went, from when they stopped running or turning; aimed by the crosshair
   above, not by code of its own.
 - **Hidden**: chat, pickups, comings and goings, what the server told of the bombs,
-  server ads, the menus and settings a server gave the recorder, and the icons over
-  heads, in `cg_demoview.c`.
+  server ads, middle-of-the-screen messages other than round results, the menus and
+  settings a server gave the recorder, and the icons over heads, in `cg_demoview.c`
+  and `cl_demo.cpp`.
 - **Doors**: by a player the demo doesn't show, those the recorder couldn't see are put
   in, closed, as the level started with them.
 - **Guns**: a player the demo has without the gun their body holds gets it back

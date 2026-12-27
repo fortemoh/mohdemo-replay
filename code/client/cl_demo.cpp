@@ -462,6 +462,26 @@ void CL_DemoCensorNames(void)
     }
 }
 
+// in the middle of the screen, a demo shows only the round results ("Axis win!", in the languages seen),
+// not welcomes, ads, "Press fire to join the battle!" or warnings to the recorder, and none a seek went over
+bool CL_DemoHidesCenterPrint(const char *text)
+{
+    static const char *const results[] = {"win!", "draw!", "gewinnen!", "Unentschieden!", "l'emporte", "Match nul"};
+
+    if (!clc.demoplaying) {
+        return false;
+    }
+    if (CL_DemoSeeking() || !text) {
+        return true;
+    }
+    for (const char *result : results) {
+        if (Q_stristr(text, result)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool CL_DemoReadView(const std::string& name, demoViewType_t *view)
 {
     if (name == "behind") {
