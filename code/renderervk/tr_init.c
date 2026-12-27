@@ -691,8 +691,8 @@ static void R_ScreenShot_f(void) {
 RB_TakeVideoFrameCmd
 
 Changed for Replay: the frame is read once it's drawn, as the screenshots
-are, and the readback writer hands its RGB rows, the top one first, to
-CL_WriteAVIVideoFrame. No frame is lost: RE_TakeVideoFrame waits for the
+are, and the readback writer hands its texels, 4 bytes each and the top row
+first (VideoIsBlueFirst), to CL_WriteAVIVideoFrame. No frame is lost: RE_TakeVideoFrame waits for the
 writer when it's behind, and R_FlushReadbacks has it write the last ones
 ==================
 */
@@ -844,6 +844,11 @@ static void R_RunReadbackJob( readbackJob_t *job ) {
 		return;
 	}
 
+	if ( job->kind == READBACK_VIDEO && !glConfig.deviceSupportsGamma && vk_readback_texels( job->handle ) ) {
+		ri.CL_WriteAVIVideoFrame( vk_readback_texels( job->handle ), w * h * 4 );
+		return;
+	}
+
 	pixels = malloc( count );
 	if ( !pixels ) {
 		return;
@@ -851,20 +856,26 @@ static void R_RunReadbackJob( readbackJob_t *job ) {
 	vk_readback_get( job->handle, pixels );
 
 	if ( job->kind == READBACK_VIDEO ) {
-		const size_t linelen = (size_t)w * 3;
-		byte *rows = malloc( count );
-		int y;
+		const int red = vk_readback_blue_first() ? 2 : 0;
+		byte *texels = calloc( (size_t)w * h, 4 ), *texel = texels;
+		int x, y;
 
-		if ( rows ) {
+		if ( texels ) {
 			if ( glConfig.deviceSupportsGamma ) {
 				R_GammaCorrect( pixels, count );
 			}
-			for ( y = 0; y < h; y++ ) {
-				Com_Memcpy( rows + linelen * y, pixels + linelen * ( h - 1 - y ), linelen );
+			for ( y = h - 1; y >= 0; y-- ) {
+				const byte *pixel = pixels + (size_t)w * y * 3;
+
+				for ( x = 0; x < w; x++, pixel += 3, texel += 4 ) {
+					texel[red] = pixel[0];
+					texel[1] = pixel[1];
+					texel[2 - red] = pixel[2];
+				}
 			}
-			ri.CL_WriteAVIVideoFrame( rows, (int)count );
+			ri.CL_WriteAVIVideoFrame( texels, w * h * 4 );
 		}
-		free( rows );
+		free( texels );
 		free( pixels );
 		return;
 	}
@@ -2084,6 +2095,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.inPVS = R_inPVS;
 
 	re.TakeVideoFrame = RE_TakeVideoFrame;
+	re.VideoIsBlueFirst = vk_readback_blue_first;	// Replay:
 	re.FlushReadbacks = R_FlushReadbacks;	// Replay:
 
 	//

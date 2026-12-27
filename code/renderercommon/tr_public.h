@@ -140,6 +140,7 @@ typedef struct {
 	qboolean (*inPVS)( const vec3_t p1, const vec3_t p2 );
 
 	void (*TakeVideoFrame)( int width, int height );
+	qboolean (*VideoIsBlueFirst)( void );	// Replay: a video frame's 4 bytes a pixel: blue, green, red, none, or red first
 	void (*FlushReadbacks)( void );	// Replay: every video frame taken is written once it returns
 
 	//

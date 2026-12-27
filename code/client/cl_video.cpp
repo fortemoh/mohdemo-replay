@@ -22,8 +22,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // cl_video.cpp: records what the game shows and plays into a video, through FFmpeg
 //
-// The pictures go through a pipe to an FFmpeg that encodes them as they come:
-// the renderer's readback thread writes them, so the game draws on meanwhile.
+// The pictures go through a socket to an FFmpeg that encodes them as they come:
+// the renderer's readback thread writes them, as the GPU left them, so the game
+// draws on meanwhile.
 // The sound goes to a file, and a second FFmpeg puts the two together at the
 // end: one that read both as they come could wait for sound while the game
 // waits for it to take a picture.
@@ -86,6 +87,7 @@ void CL_VideoWriteFrame(const byte *pixels, int size) {}
 #    include <fcntl.h>
 #    include <signal.h>
 #    include <spawn.h>
+#    include <sys/socket.h>
 #    include <sys/wait.h>
 #    include <unistd.h>
 
@@ -113,7 +115,7 @@ static struct {
     bool              taking;  // the frame being drawn
     std::atomic<int>  written; // frames, by the readback thread
     std::atomic<bool> failed;
-    int               pipe;
+    int               socket;
     pid_t             ffmpeg;
     FILE             *messages; // FFmpeg's
     FILE             *sound;
@@ -194,7 +196,7 @@ static std::string CL_VideoWait(void)
 static std::string CL_VideoRunEncoder(void)
 {
     std::vector<std::string> args = {
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "-video_size", va("%dx%d", video.width, video.height),
+        "-f", "rawvideo", "-pix_fmt", re.VideoIsBlueFirst() ? "bgr0" : "rgb0", "-video_size", va("%dx%d", video.width, video.height),
         "-framerate", std::to_string(video.fps), "-i", "pipe:0"
     };
     std::string error;
@@ -203,19 +205,17 @@ static std::string CL_VideoRunEncoder(void)
     CL_VideoAddOptions(args, cl_videoOptions);
     args.push_back(video.picturePath);
 
-    if (pipe(ends)) {
-        return va("Couldn't make a pipe: %s", strerror(errno));
+    // not a pipe: only one of its ends can copy at a time, and a picture is 8 MB
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) {
+        return va("Couldn't make a socket: %s", strerror(errno));
     }
     fcntl(ends[1], F_SETFD, FD_CLOEXEC); // or FFmpeg would never see it end
-#    ifdef F_SETPIPE_SZ
-    fcntl(ends[1], F_SETPIPE_SZ, 1 << 20);
-#    endif
     signal(SIGPIPE, SIG_IGN); // FFmpeg ending early is an error to tell, not the game's end
 
     error      = CL_VideoRun(args, ends[0]);
-    video.pipe = ends[1];
+    video.socket = ends[1];
     if (!error.empty()) {
-        close(video.pipe);
+        close(video.socket);
     }
     return error;
 }
@@ -307,8 +307,8 @@ std::string CL_VideoStop(void)
         video.frames--; // an error came before it was drawn
     }
     re.FlushReadbacks(); // the last frames
-    close(video.pipe);
-    video.pipe = -1;
+    close(video.socket);
+    video.socket = -1;
     error = CL_VideoWait();
     if (error.empty() && video.written != video.frames) {
         error = va("%d of %d frames were lost.", video.frames - video.written, video.frames);
@@ -394,7 +394,7 @@ void CL_VideoTakeSound(void)
 void CL_VideoWriteFrame(const byte *pixels, int size)
 {
     while (size > 0 && !video.failed) {
-        const ssize_t written = write(video.pipe, pixels, size);
+        const ssize_t written = write(video.socket, pixels, size);
 
         if (written >= 0) {
             pixels += written;

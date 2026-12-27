@@ -130,7 +130,6 @@ the playerstate has no one's number (`ENTITYNUM_NONE`), so that everyone is draw
 heard as another. `CL_HudPlayerState()` is the one the HUD is of. Health the demo
 doesn't have is `DEMO_NO_HEALTH`.
 
-Known: recording 1080p with a fast encoder is slower than the old project (16 s
-against 6 s for a 15 s clip); the HUD's counts of the alive can be wrong after a
-jump; "SLOW SERVER" can flash after a level change; memory grows 1.3 MB a demo.
+Known: the HUD's counts of the alive can be wrong after a jump; "SLOW SERVER" can
+flash after a level change; memory grows 1.3 MB a demo.
 Never tried: macOS, Windows, the app on a real desktop.

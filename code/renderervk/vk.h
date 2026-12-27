@@ -645,6 +645,8 @@ void		vk_probe_input( uint64_t inputUs );
 int			vk_read_pixels_async( int x, int y, int width, int height, readFormat_t format, int kind, const void *user, int userSize );
 int			vk_readback_next( int *kind, void **user );
 void		vk_readback_get( int handle, void *buffer );
+const byte	*vk_readback_texels( int handle );	// Replay:
+qboolean	vk_readback_blue_first( void );
 void		vk_readback_free( int handle );
 int			vk_readback_dropped( void );
 // the frame being recorded will be read back (a screenshot, a video frame):

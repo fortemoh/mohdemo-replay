@@ -5492,6 +5492,23 @@ void vk_readback_get( int handle, void *buffer ) {
 	VK_ConvertPixels( &rb->region, rb->buffer.mapped, rb->x, rb->y, rb->width, rb->height, rb->format, buffer );
 }
 
+// Replay: the texels of a taken color readback as the GPU copied them, 4 bytes
+// each and the top row first, without a copy; NULL when they aren't (HDR
+// output) or aren't all of the rectangle asked for
+const byte *vk_readback_texels( int handle ) {
+	const vkReadback_t *rb = &vk_rb.slots[handle - 1];
+
+	if ( rb->format != READ_RGB8 || rb->region.texelSize != 4 || rb->region.w != rb->width || rb->region.h != rb->height ) {
+		return NULL;
+	}
+	return rb->buffer.mapped;
+}
+
+// Replay: whether those have blue first, not red
+qboolean vk_readback_blue_first( void ) {
+	return vk.colorFormat == VK_FORMAT_B8G8R8A8_UNORM;
+}
+
 void vk_readback_free( int handle ) {
 	SDL_LockMutex( vk_rb.lock );
 	vk_rb.slots[handle - 1].state = VK_READBACK_FREE;
