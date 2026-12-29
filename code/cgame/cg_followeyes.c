@@ -269,6 +269,21 @@ void CG_FollowEyes_Blood(const vec3_t pos, qboolean large)
 
 /*
 ===============
+CG_FollowEyes_OwnView
+
+Whether a spectator's playerstate is the followed player's own view: under their number, and not from the camera
+behind them. On a turret their own view is a camera's too, told by PMF_TURRET. (Stock servers can leave an unspawned
+spectator's number at 0, the first player's: from behind that player it isn't theirs)
+===============
+*/
+qboolean CG_FollowEyes_OwnView(const playerState_t *ps)
+{
+    return ps->clientNum != cg.clientNum && ps->clientNum == ps->stats[STAT_INFOCLIENT]
+        && (!(ps->pm_flags & PMF_CAMERA_VIEW) || (ps->pm_flags & PMF_TURRET));
+}
+
+/*
+===============
 CG_FollowEyes_PlayerState
 
 The playerstate the view is drawn from while a followed player is watched through their eyes here (the snapshot's
@@ -284,15 +299,8 @@ const playerState_t *CG_FollowEyes_PlayerState(void)
         return NULL;
     }
     ps = &cg.snap->ps;
-    if (ps->clientNum == ENTITYNUM_NONE) {
-        return ps;
-    }
-    if (!(ps->pm_flags & PMF_CAMERA_VIEW) && ps->clientNum != cg.clientNum
-        && ps->clientNum == ps->stats[STAT_INFOCLIENT]) {
-        return ps;
-    }
 
-    return NULL;
+    return ps->clientNum == ENTITYNUM_NONE || CG_FollowEyes_OwnView(ps) ? ps : NULL;
 }
 
 /*
@@ -1411,7 +1419,8 @@ CG_FollowEyes_Player
 
 The entity of a player watched. When the snapshot doesn't have it, it's put in as it last was, with what they
 hold: the camera behind them is in a wall or the floor, and sees nothing, or the recorder of a demo doesn't see
-them. origin is where they are then, if known. NULL when they haven't been seen
+them. origin is where they are then, if known. NULL when they haven't been seen, in live play since they were
+followed this time (how they were the last time can be long past)
 ===============
 */
 entityState_t *CG_FollowEyes_Player(snapshot_t *snap, int client, const vec3_t origin)
@@ -1437,7 +1446,8 @@ entityState_t *CG_FollowEyes_Player(snapshot_t *snap, int client, const vec3_t o
         return pl;
     }
 
-    if (!fe.numKept || fe.kept[0].number != client || snap->numEntities + fe.numKept > MAX_ENTITIES_IN_SNAPSHOT) {
+    if (!fe.numKept || fe.kept[0].number != client || (!cg.demoPlayback && client != fe.follow)
+        || snap->numEntities + fe.numKept > MAX_ENTITIES_IN_SNAPSHOT) {
         fe.numKept = 0;
         return NULL;
     }
@@ -1494,8 +1504,7 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
     if (!cg.demoPlayback && (ps->pm_flags & PMF_SPECTATING)) {
         const int want = cg_spectatefirstperson->integer ? 1 : 0;
 
-        if (!(ps->pm_flags & PMF_CAMERA_VIEW) && ps->clientNum != cg.clientNum
-            && ps->clientNum == ps->stats[STAT_INFOCLIENT]) {
+        if (CG_FollowEyes_OwnView(ps)) {
             fe.serverMode = qtrue;
         }
         if (fe.serverMode && want != fe.modeSent) {

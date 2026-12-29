@@ -362,12 +362,7 @@ void CG_DemoView_Snapshot(snapshot_t *snap)
     }
 
     cgi.DemoView(snap->serverTime, &view);
-    // stock servers can leave an unspawned spectator's ps->clientNum at 0, so a spectating snapshot is only a
-    // player's own first-person state under Reloaded's server-side first-person follow (SVF_VIEWCLIENT)
-    own = view.client == ps->clientNum
-        && (!(ps->pm_flags & PMF_SPECTATING)
-            || (!(ps->pm_flags & PMF_CAMERA_VIEW) && ps->clientNum != cg.clientNum
-                && ps->clientNum == ps->stats[STAT_INFOCLIENT]));
+    own      = view.client == ps->clientNum && (!(ps->pm_flags & PMF_SPECTATING) || CG_FollowEyes_OwnView(ps));
     followed = !own && (ps->pm_flags & FOLLOWING) == FOLLOWING && view.client == ps->stats[STAT_INFOCLIENT];
     CG_DemoGuns(snap, view.type != DEMOVIEW_RECORDED && !own && !followed);
     if (view.type == DEMOVIEW_RECORDED || (view.type == DEMOVIEW_EYES && own) || (ps->pm_flags & PMF_INTERMISSION)) {

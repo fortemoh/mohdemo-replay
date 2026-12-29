@@ -719,6 +719,7 @@ extern "C" {
     void           CG_FollowEyes_InitEntity(entityState_t *es);
     entityState_t *CG_FollowEyes_Player(snapshot_t *snap, int client, const vec3_t origin);
     qboolean       CG_FollowEyes_OnTurret(const entityState_t *pl);
+    qboolean       CG_FollowEyes_OwnView(const playerState_t *ps);
     const char    *CG_FollowEyes_ModelArg(dtiki_t *tiki, const char *key);
     const entityState_t *CG_FollowEyes_Weapon(const snapshot_t *snap, const entityState_t *pl, dtiki_t **tikiOut);
     void           CG_FollowEyes_Snapshot(snapshot_t *snap);
