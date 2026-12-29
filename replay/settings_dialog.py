@@ -55,6 +55,10 @@ class SettingsDialog(QDialog):
         page = QWidget()
         form = QFormLayout(page)
         self.size = menu(["1280x720", "1920x1080", "2560x1440", "3840x2160"], encoding.size, editable=True)
+        self.stretched = QCheckBox("Stretched 4:3 (1440x1080)", checked=encoding.stretched,
+                                   toolTip="Renders at 1440x1080 (4:3) and stretches the video to 1920x1080 (16:9)")
+        self.size.setEnabled(not encoding.stretched)
+        self.stretched.toggled.connect(lambda on: self.size.setEnabled(not on))
         self.fps = menu([30, 60, 120], encoding.fps)
         self.blur = QCheckBox("Motion blur", checked=encoding.blur,
                               toolTip="What moves blurs over each frame's time, as with a camera: smoother motion, "
@@ -67,7 +71,7 @@ class SettingsDialog(QDialog):
         self.bitrate = menu(["128k", "192k", "256k", "320k"], encoding.bitrate)
         self.bitrate.setEnabled(encoding.sound)
         self.sound.toggled.connect(self.bitrate.setEnabled)
-        form.addRow("Size", self.size)
+        form.addRow("Size", row(self.size, self.stretched, None))
         form.addRow("Frames per second", row(self.fps, self.blur, None))
         quality = row(QLabel("Smaller"), self.quality, QLabel("Better"), crf)
         quality.setStretchFactor(self.quality, 1)
@@ -101,15 +105,18 @@ class SettingsDialog(QDialog):
         return page
 
     def accept(self) -> None:
+        stretched = self.stretched.isChecked()
         size = parse_size(self.size.currentText())
-        if not size:
+        if not stretched and not size:
             self.tabs.setCurrentIndex(1)
             QMessageBox.warning(self, "Settings", "The video size should be like 1920x1080.")
             return
         settings, encoding, look = self._settings, self._settings.encoding, self._settings.look
         settings.exe, settings.game = self.exe.path(), self.game.path()
         encoding.ffmpeg = self.ffmpeg.path()
-        encoding.size = f"{size[0]}x{size[1]}"
+        if size:
+            encoding.size = f"{size[0]}x{size[1]}"
+        encoding.stretched = stretched
         encoding.fps, encoding.blur = int(self.fps.currentText()), self.blur.isChecked()
         encoding.crf, encoding.codec = self.quality.value(), self.codec.currentText()
         encoding.sound, encoding.bitrate = self.sound.isChecked(), self.bitrate.currentText()

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
 from . import store
-from .settings import Encoding, Look, config_path, parse_size
+from .settings import VIEWMODEL_CVARS, Encoding, Look, config_path
 
 PIPE = "replay_pipe"
 CONFIG = os.path.join("configs", "omconfig.cfg")
@@ -23,7 +23,7 @@ BINDS = {"PAUSE": "demopause", "LEFTARROW": "demoskip -5", "RIGHTARROW": "demosk
 
 def look_cvars(look: Look, blur: bool) -> dict[str, str]:
     """The game's settings for how demos look; blur is over all of a frame's time."""
-    cvars = {"cg_fov": "80", "r_uselod": "0", "cg_drawviewmodel": str(int(look.viewmodel)),
+    cvars = {"cg_fov": "80", "r_uselod": "0", "cg_drawviewmodel": VIEWMODEL_CVARS.get(look.viewmodel, "2"),
              "cg_forceModel": str(int(look.force_models)), "dm_playermodel": "allied_airborne",
              "dm_playergermanmodel": "german_winter_1",
              "cg_followedModel": look.allies_skin, "cg_followedGermanModel": look.axis_skin,
@@ -42,7 +42,7 @@ def window_cvars(width: int = 1280, height: int = 720) -> dict[str, str]:
 
 
 def video_cvars(encoding: Encoding) -> dict[str, str]:
-    return window_cvars(*(parse_size(encoding.size) or (1920, 1080))) | {
+    return window_cvars(*encoding.render_size()) | {
         "r_swapInterval": "0", "s_initsound": str(int(encoding.sound)), "s_volume": "1",
         "cl_videoFps": str(encoding.fps), "cl_videoFFmpeg": encoding.ffmpeg, "cl_videoOptions": encoding.options(),
         "cl_videoSoundOptions": f"-c:a aac -b:a {encoding.bitrate}"}

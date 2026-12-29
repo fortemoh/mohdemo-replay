@@ -13,6 +13,11 @@ from . import store
 RECORDER_CAMERAS = {"eyes": "In their eyes", "behind": "Behind them"}
 FOLLOWED_CAMERAS = {"behind": "Behind them", "eyes": "In their eyes", "recorded": "As the server shows them"}
 UNSHOWN_CAMERAS = {"behind": "Behind them", "eyes": "In their eyes"}
+VIEWMODELS = {"full": "Full", "weapon": "Weapon only", "none": "None"}
+VIEWMODEL_CVARS = {"none": "0", "weapon": "1", "full": "2"}
+
+STRETCHED_SIZE = (1440, 1080)
+STRETCHED_FILTER = "scale=1920:1080:flags=lanczos,setsar=1"
 
 # FFmpeg's video options
 CODECS = {
@@ -33,6 +38,15 @@ def parse_size(text: str) -> tuple[int, int] | None:
     return (int(match[1]), int(match[2])) if match else None
 
 
+def with_filter(options: str, vf: str) -> str:
+    """Prepends vf to FFmpeg's -vf/-filter:v in options, or adds -vf vf."""
+    updated, count = re.subn(
+        r"(^|\s)(-vf|-filter:v)\s+(?:(')([^']*)'|(\S+))",
+        lambda m: f"{m[1]}{m[2]} '{vf},{m[4]}'" if m[3] else f"{m[1]}{m[2]} {vf},{m[5]}",
+        options, count=1)
+    return updated if count else f"-vf {vf} {options}".strip()
+
+
 @dataclass
 class Look:
     """How demos are shown, in the game window and in videos."""
@@ -41,16 +55,23 @@ class Look:
     unshown_camera: str = "behind"
     allies_skin: str = ""  # of the player followed, "" for theirs
     axis_skin: str = ""
-    viewmodel: bool = True
+    viewmodel: str = "full"
     force_models: bool = True
     censor: bool = True
     censor_words: str = CENSOR_WORDS
+
+    @classmethod
+    def migrate(cls, data: dict) -> dict:
+        if isinstance(data.get("viewmodel"), bool):
+            return data | {"viewmodel": "weapon" if data["viewmodel"] else "none"}
+        return data
 
 
 @dataclass
 class Encoding:
     """How videos are made."""
     size: str = "1920x1080"
+    stretched: bool = False
     fps: int = 60
     blur: bool = False
     crf: int = 20
@@ -60,12 +81,18 @@ class Encoding:
     advanced: str = ""  # FFmpeg options instead of the codec and the quality
     ffmpeg: str = field(default_factory=lambda: shutil.which("ffmpeg") or "")
 
+    def render_size(self) -> tuple[int, int]:
+        """The size the game draws at."""
+        return STRETCHED_SIZE if self.stretched else (parse_size(self.size) or (1920, 1080))
+
     def options(self) -> str:
         """How FFmpeg encodes the pictures."""
-        return self.advanced or CODECS.get(self.codec, CODECS["H.264"]).format(crf=self.crf)
+        base = self.advanced or CODECS.get(self.codec, CODECS["H.264"]).format(crf=self.crf)
+        return with_filter(base, STRETCHED_FILTER) if self.stretched else base
 
     def summary(self) -> str:
-        return ", ".join([self.size, f"{self.fps} fps" + (" with motion blur" if self.blur else ""),
+        size = "1440x1080 (4:3 stretched)" if self.stretched else self.size
+        return ", ".join([size, f"{self.fps} fps" + (" with motion blur" if self.blur else ""),
                           "FFmpeg options of your own" if self.advanced else f"{self.codec} (CRF {self.crf})",
                           f"sound {self.bitrate}" if self.sound else "no sound"])
 

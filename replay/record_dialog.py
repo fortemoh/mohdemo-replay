@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from .gamefiles import player_skins, team_skins
-from .settings import FOLLOWED_CAMERAS, RECORDER_CAMERAS, UNSHOWN_CAMERAS, Settings
+from .settings import FOLLOWED_CAMERAS, RECORDER_CAMERAS, UNSHOWN_CAMERAS, VIEWMODELS, Settings
 from .text import about, parse_clock
 from .widgets import PathField, choice, heading, on_click, row
 
@@ -123,7 +123,7 @@ class RecordDialog(QDialog):
         self.unshown_camera.setToolTip("For Unspecced frags. Their eyes are made from their gun and body, and when a "
                                        "sniper had the scope on, from their shots")
         self.allies_skin, self.axis_skin = skin(False, look.allies_skin), skin(True, look.axis_skin)
-        self.viewmodel = QCheckBox("Gun in the player's hands", checked=look.viewmodel)
+        self.viewmodel = choice(VIEWMODELS, look.viewmodel)
         self.force_models = QCheckBox("Force models (airborne, winter German)", checked=look.force_models,
                                       toolTip="Everyone as an airborne soldier or a winter German, whatever they wore")
         page = QWidget()
@@ -136,7 +136,7 @@ class RecordDialog(QDialog):
         form.addRow("Unspecced player's camera", self.unshown_camera)
         form.addRow("Their skin as Allies", self.allies_skin)
         form.addRow("Their skin as Axis", self.axis_skin)
-        form.addRow(self.viewmodel)
+        form.addRow("Weapon view", self.viewmodel)
         form.addRow(self.force_models)
         return page
 
@@ -162,5 +162,5 @@ class RecordDialog(QDialog):
             settings.look, recorder_camera=self.recorder_camera.currentData(),
             followed_camera=self.followed_camera.currentData(), unshown_camera=self.unshown_camera.currentData(),
             allies_skin=self.allies_skin.currentData(), axis_skin=self.axis_skin.currentData(),
-            viewmodel=self.viewmodel.isChecked(), force_models=self.force_models.isChecked())
+            viewmodel=self.viewmodel.currentData(), force_models=self.force_models.isChecked())
         super().accept()

@@ -146,6 +146,7 @@ class WindowTest(Case):
         dialog.numbers.setChecked(True)
         dialog.pattern.setText("{player} {demo}")
         dialog.unshown_camera.setCurrentIndex(1)
+        dialog.viewmodel.setCurrentIndex(dialog.viewmodel.findData("none"))
         dialog.accept()
         self.done()
         job, = window.videos.jobs
@@ -157,7 +158,8 @@ class WindowTest(Case):
         rows = self.read(self.path("videos", "pstn 2 demos.csv"))[1:]
         self.assertEqual([row.split(",")[0] for row in rows], ["1", "2"])
         kept = load_settings()
-        self.assertEqual((kept.record.pattern, kept.look.unshown_camera), ("{player} {demo}", "eyes"))
+        self.assertEqual((kept.record.pattern, kept.look.unshown_camera, kept.look.viewmodel),
+                         ("{player} {demo}", "eyes", "none"))
 
     def test_records_a_stretch_of_the_demo_selected(self):
         window = self.open()
@@ -198,7 +200,7 @@ class WindowTest(Case):
                          ["demo d1", "democlips d1.clips", "demo d2", "democlips d2.clips"])
         self.assertFalse(os.path.exists(self.path("videos")))
         # looking otherwise takes another game
-        window.settings.look = Look(viewmodel=False)
+        window.settings.look = Look(viewmodel="none")
         before = window.player._game
         window.demos.itemActivated.emit(window.demos.topLevelItem(1), 0)
         self.wait(lambda: window.player._game not in (None, before), window.tool._process.readyReadStandardOutput,
@@ -226,9 +228,12 @@ class WindowTest(Case):
         dialog = self.dialog(SettingsDialog)
         dialog.exe._edit.setText(exe)
         dialog.fps.setCurrentText("120")
+        dialog.stretched.setChecked(True)
+        self.assertFalse(dialog.size.isEnabled())
         dialog.accept()
         self.wait(lambda: self.names(), window.tool._process.readyReadStandardOutput)
-        self.assertEqual((load_settings().exe, load_settings().encoding.fps), (exe, 120))
+        kept = load_settings()
+        self.assertEqual((kept.exe, kept.encoding.fps, kept.encoding.stretched), (exe, 120, True))
 
     def test_closing_keeps_what_records_without_waiting(self):
         self.setenv(FAKE_GAME="still")

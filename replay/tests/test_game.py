@@ -4,8 +4,8 @@ import os
 import time
 import unittest
 
-from replay.game import BINDS, Game, look_cvars, window_cvars
-from replay.settings import Look, config_path
+from replay.game import BINDS, Game, look_cvars, video_cvars, window_cvars
+from replay.settings import Encoding, Look, config_path
 
 from .support import Case
 
@@ -113,14 +113,33 @@ class GameTest(Case):
         self.assertIn(b'bind PAUSE "demopause"', lines)
 
     def test_look(self):
-        cvars = look_cvars(Look(recorder_camera="behind", followed_camera="eyes", viewmodel=False, axis_skin="german_x",
+        cvars = look_cvars(Look(recorder_camera="behind", followed_camera="eyes", viewmodel="none", axis_skin="german_x",
                                 censor_words="one, two"), True)
         self.assertEqual([cvars[name] for name in ("cl_demoRecorderView", "cl_demoFollowedView", "cg_drawviewmodel",
                                                    "cg_followedGermanModel", "cl_censor", "r_motionBlur",
                                                    "r_saturation")],
                          ["behind", "eyes", "0", "german_x", "one two", "1", "1.1"])
+        self.assertEqual(look_cvars(Look(viewmodel="weapon"), False)["cg_drawviewmodel"], "1")
+        self.assertEqual(look_cvars(Look(viewmodel="full"), False)["cg_drawviewmodel"], "2")
         self.assertEqual(look_cvars(Look(censor=False), False)["cl_censor"], "")
         self.assertIn("democlip next", BINDS["UPARROW"])
+
+    def test_video_cvars_stretched(self):
+        normal = video_cvars(Encoding(size="1920x1080"))
+        self.assertEqual((normal["r_customwidth"], normal["r_customheight"]), ("1920", "1080"))
+        self.assertNotIn("scale=", normal["cl_videoOptions"])
+
+        stretched = video_cvars(Encoding(size="2560x1440", stretched=True))
+        self.assertEqual((stretched["r_customwidth"], stretched["r_customheight"]), ("1440", "1080"))
+        self.assertTrue(stretched["cl_videoOptions"].startswith("-vf scale=1920:1080:flags=lanczos,setsar=1 -c:v libx264"))
+
+        vaapi = video_cvars(Encoding(codec="Hardware H.264", stretched=True))
+        self.assertIn("-vf scale=1920:1080:flags=lanczos,setsar=1,format=nv12,hwupload ", vaapi["cl_videoOptions"])
+        self.assertEqual(vaapi["cl_videoOptions"].count("-vf"), 1)
+
+        custom = video_cvars(Encoding(advanced="-vf 'eq=gamma=1.1, hue=s=1.2' -c:v libx264", stretched=True))
+        self.assertEqual(custom["cl_videoOptions"],
+                         "-vf 'scale=1920:1080:flags=lanczos,setsar=1,eq=gamma=1.1, hue=s=1.2' -c:v libx264")
 
 
 if __name__ == "__main__":

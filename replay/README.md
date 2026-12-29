@@ -41,9 +41,11 @@ next time. Nothing is written in the game's folder.
 ## Recording
 
 Record takes the demos selected, or all those listed: their frags, all of them,
-or a stretch of one. Its dialog has the cameras, the skins, clip numbers (with a
-`.csv` list of the clips) and parts of so many minutes. Settings has the size,
-quality and sound. **Play live** shows the video in the game without recording it.
+or a stretch of one. Its dialog has the cameras, the skins, weapon view (Full,
+Weapon only, or None), clip numbers (with a `.csv` list of the clips) and parts
+of so many minutes. Settings has the size (including Stretched 4:3 at
+1440×1080), quality and sound. **Play live** shows the video in the game without
+recording it.
 
 The videos wait in a queue, and record in the background. What's recorded stays
 in a hidden `.mohreplay-…` folder next to the video until the video is finished:
