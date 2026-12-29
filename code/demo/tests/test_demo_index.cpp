@@ -298,6 +298,57 @@ static void TestShots()
     CHECK_EQUAL(index.kills[0].fightEnd, index.kills[0].time);
 }
 
+static void TestBackgroundScopeAndLadderAim()
+{
+    DemoWriter demo = Match();
+
+    // Register a sniper and an SMG weapon model, attach sniper to background player MATE
+    demo.configstrings[CS_MODELS + 10] = "models/weapons/springfield.tik";
+    demo.configstrings[CS_MODELS + 11] = "models/weapons/thompsonsmg.tik";
+    demo.WriteGamestate(RECORDER);
+
+    entityState_t gun = {};
+    MSG_GetNullEntityState(&gun);
+    gun.number     = 100;
+    gun.parent     = MATE;
+    gun.modelindex = 10;
+    demo.entities[100] = gun;
+    demo.WriteSnapshots(20);
+
+    // PVS drops MATE's weapon entity, then MATE fires a scoped shot at FOE
+    demo.entities.erase(100);
+    demo.WriteSnapshots(10);
+    const vec3_t mateEyes = {100, 0, 80};
+    const vec3_t foeBody  = {1000, 0, 80};
+    demo.Shoot(mateEyes, foeBody);
+    demo.WriteSnapshots(5);
+
+    // Now MATE switches to SMG and fires again: should no longer count as scoped
+    gun.modelindex     = 11;
+    demo.entities[100] = gun;
+    demo.WriteSnapshots(5);
+    demo.Shoot(mateEyes, foeBody);
+    demo.WriteSnapshots(5);
+
+    // Ladder aim: MATE climbs a ladder with HEAD_TAG yaw/pitch turned
+    demo.entities[MATE].eFlags |= EF_CLIMBWALL;
+    demo.entities[MATE].netangles[YAW]       = 10;
+    demo.entities[MATE].bone_angles[0][PITCH] = -15;
+    demo.entities[MATE].bone_angles[0][YAW]   = 20;
+    demo.WriteSnapshots(2);
+    demo.Shoot(mateEyes, foeBody);
+    demo.WriteSnapshots(5);
+
+    const DemoIndex index = Index(demo.data);
+    CHECK_EQUAL(index.shots.size(), 3u);
+    CHECK(index.shots[0].scopedGun);
+    CHECK(index.shots[0].scopeTime > 0);
+    CHECK(!index.shots[1].scopedGun);
+    CHECK_EQUAL(index.shots[1].scopeTime, 0);
+    CHECK(std::fabs(index.shots[2].aims[1][PITCH] - (-30.0f)) < 1.0f);
+    CHECK(std::fabs(index.shots[2].aims[1][YAW] - 50.0f) < 1.0f);
+}
+
 // some of everything, to break
 static std::string Mixture()
 {
@@ -421,6 +472,7 @@ int main(int argc, char **argv)
     TestRules();
     TestWatches();
     TestShots();
+    TestBackgroundScopeAndLadderAim();
     TestFrames();
     TestBroken(Mixture(), 3000);
 

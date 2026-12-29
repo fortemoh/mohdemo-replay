@@ -63,6 +63,9 @@ void CG_DemoJump(void)
     CG_ClearBulletEffects();
     CG_ClearPendingEffects();
     CG_FollowEyes_Init();
+    CG_DemoView_Init();
+    CG_DemoGuns_Init();
+    CG_DemoAim_Init();
     CG_DemoFindDoors();
 
     // the view model's gun and animation are new, with nothing to blend from

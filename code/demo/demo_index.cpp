@@ -115,14 +115,15 @@ namespace
     };
 
     struct PlayerTrack {
-        int team            = TEAM_NONE; // as last seen
-        int inputTime       = 0;         // the last snapshot that shows them giving input
-        int seenSince       = 0;         // the first of the snapshots they're in without a break
-        int hurryTime       = 0;         // the last snapshot they ran or turned too fast in to have a scope on
-        int shotTime        = -SCOPE_AGAIN;
-        int hitTime         = -HIT_PAIN; // the last snapshot a shot went through them
-        int animTime        = -1;        // the last snapshot only their animations changed
-        int beforeAnimInput = 0;         // inputTime before that change
+        int  team            = TEAM_NONE; // as last seen
+        bool hasScopedGun    = false;     // last weapon entity seen on them was a scoped rifle
+        int  inputTime       = 0;         // the last snapshot that shows them giving input
+        int  seenSince       = 0;         // the first of the snapshots they're in without a break
+        int  hurryTime       = 0;         // the last snapshot they ran or turned too fast in to have a scope on
+        int  shotTime        = -SCOPE_AGAIN;
+        int  hitTime         = -HIT_PAIN; // the last snapshot a shot went through them
+        int  animTime        = -1;        // the last snapshot only their animations changed
+        int  beforeAnimInput = 0;         // inputTime before that change
     };
 
     struct PendingKill {
@@ -335,8 +336,9 @@ bool DemoReader::ReadGamestate(msg_t *msg)
     }
 
     for (int i = 0; i < MAX_CLIENTS; i++) {
-        names[i]        = InfoValue(configstrings[CS_PLAYERS + i], "name");
-        players[i].team = TEAM_NONE;
+        names[i]                = InfoValue(configstrings[CS_PLAYERS + i], "name");
+        players[i].team         = TEAM_NONE;
+        players[i].hasScopedGun = false;
     }
     roster.SetNames(names);
 
@@ -386,7 +388,8 @@ void DemoReader::SetConfigstring(int number, const std::string& value)
         roster.SetName(client, InfoValue(value, "name"));
         if (value.empty()) {
             // whoever comes next there isn't seen yet
-            players[client].team = TEAM_NONE;
+            players[client].team         = TEAM_NONE;
+            players[client].hasScopedGun = false;
         }
     }
 }
@@ -703,6 +706,9 @@ void DemoReader::UpdatePlayers()
             } else if (entity.eFlags & EF_AXIS) {
                 player.team = TEAM_AXIS;
             }
+            if (entity.eFlags & EF_DEAD) {
+                player.hasScopedGun = false;
+            }
             if (!before) {
                 player.seenSince = now;
             }
@@ -720,6 +726,28 @@ void DemoReader::UpdatePlayers()
             }
         }
     );
+
+    // remember each living player's last-seen weapon so PVS-dropped gun entities still know scoped rifles
+    bool sawWeapon[MAX_CLIENTS] = {};
+    bool sawScoped[MAX_CLIENTS] = {};
+    for (const entityState_t& entity : next.entities) {
+        if (!IsClient(entity.parent) || entity.modelindex <= 0 || entity.modelindex >= MAX_MODELS) {
+            continue;
+        }
+        const char *model = configstrings[CS_MODELS + entity.modelindex].c_str();
+        if (Q_stricmpn(model, "models/weapons/", 15)) {
+            continue;
+        }
+        sawWeapon[entity.parent] = true;
+        if (Q_stristr(model, "sniper") || Q_stristr(model, "springfield")) {
+            sawScoped[entity.parent] = true;
+        }
+    }
+    for (int i = 0; i < MAX_CLIENTS; i++) {
+        if (sawWeapon[i]) {
+            players[i].hasScopedGun = sawScoped[i];
+        }
+    }
 }
 
 // Realism servers change the top speeds: 233 with the StG 44 and the BAR and
@@ -1002,18 +1030,21 @@ void DemoReader::AddShot(const vec3_t start, const vec3_t end, bool canBeScoped)
 
 bool DemoReader::HasScopedGun(int client) const
 {
-    return std::any_of(
-        last->entities.begin(),
-        last->entities.end(),
-        [&](const entityState_t& entity)
-        {
-            if (entity.parent != client || entity.modelindex <= 0 || entity.modelindex >= MAX_MODELS) {
-                return false;
-            }
-            const char *model = configstrings[CS_MODELS + entity.modelindex].c_str();
-            return Q_stristr(model, "sniper") || Q_stristr(model, "springfield");
+    bool sawWeapon = false;
+
+    for (const entityState_t& entity : last->entities) {
+        if (entity.parent != client || entity.modelindex <= 0 || entity.modelindex >= MAX_MODELS) {
+            continue;
         }
-    );
+        const char *model = configstrings[CS_MODELS + entity.modelindex].c_str();
+        if (Q_stristr(model, "sniper") || Q_stristr(model, "springfield")) {
+            return true;
+        }
+        if (!Q_stricmpn(model, "models/weapons/", 15)) {
+            sawWeapon = true;
+        }
+    }
+    return !sawWeapon && IsClient(client) && players[client].hasScopedGun;
 }
 
 // The player a shot goes nearest to on its way, or a little past its end for one
@@ -1071,10 +1102,15 @@ void DemoReader::SetAim(DemoShot& shot, int which, const Snapshot& snapshot) con
         shot.aims[which][PITCH] = AngleNormalize180(snapshot.ps.viewangles[PITCH]);
         shot.aims[which][YAW]   = snapshot.ps.viewangles[YAW];
     } else if (entity) {
-        for (int i = 0; i < BODY_BONES; i++) {
-            shot.aims[which][PITCH] += AngleNormalize180(entity->bone_angles[i][PITCH]);
+        if (entity->eFlags & EF_CLIMBWALL) {
+            shot.aims[which][PITCH] = AngleNormalize180(entity->bone_angles[0][PITCH]) * 2.0f;
+            shot.aims[which][YAW]   = entity->angles[YAW] + AngleNormalize180(entity->bone_angles[0][YAW]) * 2.0f;
+        } else {
+            for (int i = 0; i < BODY_BONES; i++) {
+                shot.aims[which][PITCH] += AngleNormalize180(entity->bone_angles[i][PITCH]);
+            }
+            shot.aims[which][YAW] = entity->angles[YAW];
         }
-        shot.aims[which][YAW] = entity->angles[YAW];
     } else {
         return;
     }
@@ -1118,7 +1154,8 @@ static void SetFight(DemoKill& kill, const std::vector<DemoShot>& shots)
 }
 
 // The shot that made a kill is told with it, or right before: the last one
-// through the victim
+// through the victim. If the demo omitted the sniper's gun entity completely,
+// a sniper kill still tells us the gun was scoped.
 static void SetKillingShot(const DemoKill& kill, std::vector<DemoShot>& shots)
 {
     auto shot = std::lower_bound(shots.begin(), shots.end(), kill.time + 51, IsShotBefore);
@@ -1126,6 +1163,12 @@ static void SetKillingShot(const DemoKill& kill, std::vector<DemoShot>& shots)
     while (shot != shots.begin() && (--shot)->time >= kill.time - 100) {
         if (shot->client == kill.killer.client && shot->hitClient >= 0 && shot->hitClient == kill.victim.client) {
             shot->killed = kill.victim.client;
+            if (kill.weapon == DemoWeapon::Sniper && !shot->scopedGun) {
+                shot->scopedGun = true;
+                if (!shot->scopeTime && IsScoped(*shot)) {
+                    shot->scopeTime = std::max(1, shot->time - SCOPE_LEAST);
+                }
+            }
             return;
         }
     }

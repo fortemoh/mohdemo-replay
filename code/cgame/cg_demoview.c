@@ -48,13 +48,92 @@ static cvar_t *cg_demoscope;
 static cvar_t *cg_followedModel;
 static cvar_t *cg_followedGermanModel;
 
+#define MAX_ANGLE_HISTORY 4
+
+typedef struct {
+    int   serverTime;
+    float angles[2]; // pitch, yaw
+} demoAngleSample_t;
+
 // the player whose playerstate was made last from their entity, as it had them
 static struct {
-    int    client;
-    int    serverTime;
-    vec3_t origin;
-    float  pitch; // while they lived
+    int               client;
+    int               serverTime;
+    vec3_t            origin;
+    float             pitch; // while they lived
+    demoAngleSample_t history[MAX_ANGLE_HISTORY];
+    int               numHistory;
 } made;
+
+void CG_DemoView_Init(void)
+{
+    memset(&made, 0, sizeof(made));
+}
+
+static void CG_DemoRecordAngles(int serverTime, const vec3_t angles)
+{
+    if (made.numHistory > 0 && made.history[made.numHistory - 1].serverTime == serverTime) {
+        made.history[made.numHistory - 1].angles[PITCH] = angles[PITCH];
+        made.history[made.numHistory - 1].angles[YAW]   = angles[YAW];
+        return;
+    }
+    if (made.numHistory == MAX_ANGLE_HISTORY) {
+        memmove(&made.history[0], &made.history[1], (MAX_ANGLE_HISTORY - 1) * sizeof(made.history[0]));
+        made.numHistory--;
+    }
+    made.history[made.numHistory].serverTime    = serverTime;
+    made.history[made.numHistory].angles[PITCH] = angles[PITCH];
+    made.history[made.numHistory].angles[YAW]   = angles[YAW];
+    made.numHistory++;
+}
+
+/*
+===============
+CG_DemoSmoothAngles
+
+Uniform quadratic B-spline over consecutive background-player snapshots
+(t0, t1, t2): strictly C1 continuous across 20 Hz snapshot boundaries,
+zero overshoot (convex hull), and smooths 4-bone pitch quantization jitter
+===============
+*/
+qboolean CG_DemoSmoothAngles(int client, int t1, int t2, float frac, float out[2])
+{
+    const demoAngleSample_t *s0 = NULL, *s1 = NULL, *s2 = NULL;
+    float                    dt01, dt12, u, w0, w2;
+    int                      i, j;
+
+    if (!made.numHistory || client != made.client || t2 <= t1) {
+        return qfalse;
+    }
+    for (i = 1; i + 1 < made.numHistory; i++) {
+        if (made.history[i].serverTime == t1 && made.history[i + 1].serverTime == t2) {
+            s0 = &made.history[i - 1];
+            s1 = &made.history[i];
+            s2 = &made.history[i + 1];
+            break;
+        }
+    }
+    if (!s0) {
+        return qfalse;
+    }
+
+    dt01 = (float)(s1->serverTime - s0->serverTime);
+    dt12 = (float)(s2->serverTime - s1->serverTime);
+    if (dt01 <= 0 || dt01 > 250 || dt12 <= 0 || dt12 > 250) {
+        return qfalse;
+    }
+
+    u  = Q_clamp_float(frac, 0.0f, 1.0f);
+    w0 = -0.5f * (1.0f - u) * (1.0f - u);
+    w2 = 0.5f * u * u;
+    for (j = 0; j < 2; j++) {
+        const float d01 = AngleSubtract(s1->angles[j], s0->angles[j]);
+        const float d12 = AngleSubtract(s2->angles[j], s1->angles[j]);
+
+        out[j] = s1->angles[j] + w0 * d01 + w2 * d12;
+    }
+    return qtrue;
+}
 
 /*
 ===============
@@ -65,7 +144,7 @@ Whether a player begins a jump: the server has their eyes lower then
 */
 static qboolean CG_DemoTakesOff(const entityState_t *pl)
 {
-    dtiki_t *tiki = cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex]);
+    dtiki_t *tiki = CG_DemoBodyTiki(pl);
     int      i;
 
     for (i = 0; tiki && i < MAX_FRAMEINFOS; i++) {
@@ -139,6 +218,7 @@ static void CG_DemoMakePlayerState(snapshot_t *snap, const entityState_t *pl)
         ps->viewheight = CG_DemoTakesOff(pl) ? JUMP_START_VIEWHEIGHT : DEFAULT_VIEWHEIGHT;
     }
 
+    // marks this synthetic snapshot as a spectator following view.client so CG_FollowEyes_Snapshot picks it up
     ps->clientNum = cg.clientNum;
     ps->pm_type   = PM_NORMAL;
     ps->pm_flags &= PMF_NO_HUD | PMF_NO_WEAPONBAR;
@@ -163,6 +243,11 @@ static void CG_DemoMakePlayerState(snapshot_t *snap, const entityState_t *pl)
     made.serverTime = snap->serverTime;
     made.pitch      = ps->viewangles[PITCH];
     VectorCopy(pl->origin, made.origin);
+    if (pl->eFlags & EF_DEAD) {
+        made.numHistory = 0;
+    } else {
+        CG_DemoRecordAngles(snap->serverTime, ps->viewangles);
+    }
 }
 
 /*
@@ -335,6 +420,14 @@ void CG_DemoView_Camera(void)
     for (i = 0; i < 3; i++) {
         eye[i]              = ps->origin[i] + f * (next->origin[i] - ps->origin[i]);
         cg.camera_angles[i] = LerpAngle(ps->viewangles[i], next->viewangles[i], f);
+    }
+    if (next != ps && cg.nextSnap) {
+        float smooth[2];
+
+        if (CG_DemoSmoothAngles(client, cg.snap->serverTime, cg.nextSnap->serverTime, f, smooth)) {
+            cg.camera_angles[PITCH] = smooth[PITCH];
+            cg.camera_angles[YAW]   = smooth[YAW];
+        }
     }
     eye[2] += ps->viewheight + f * (next->viewheight - ps->viewheight);
     if (cg.camera_fov < 60 && ps->stats[STAT_INFOCLIENT_HEALTH] == DEMO_NO_HEALTH) {

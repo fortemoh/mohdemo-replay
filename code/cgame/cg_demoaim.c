@@ -87,6 +87,25 @@ static struct {
     demoShotInfo_t shots[MAX_SHOTS];
 } aim;
 
+void CG_DemoAim_Init(void)
+{
+    memset(&aim, 0, sizeof(aim));
+}
+
+// where a shot went through its victim (or ended), both at shot time and where that victim is drawn now
+static void CG_DemoShotTarget(const demoShotInfo_t *shot, vec3_t target, vec3_t drawn)
+{
+    VectorCopy(shot->hitClient >= 0 ? shot->point : shot->end, target);
+    VectorCopy(target, drawn);
+    if (shot->hitClient >= 0 && shot->hitClient < MAX_CLIENTS && cg_entities[shot->hitClient].currentValid) {
+        CG_CalcEntityLerpPositions(&cg_entities[shot->hitClient]);
+        VectorAdd(cg_entities[shot->hitClient].lerpOrigin, shot->hit, drawn);
+        if (Distance(drawn, target) > SHOT_NEAR) {
+            VectorCopy(target, drawn);
+        }
+    }
+}
+
 /*
 ===============
 CG_DemoGunCommand
@@ -129,7 +148,7 @@ a shot, till a moment after, but not while they reload or change guns
 float CG_DemoScope(const snapshot_t *snap, const entityState_t *pl)
 {
     static const char *const busy[] = {"reload", "_raise", "_lower"};
-    dtiki_t                 *body   = cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex]);
+    dtiki_t                 *body   = CG_DemoBodyTiki(pl);
     demoShotInfo_t           shots[8];
     dtiki_t                 *gun;
     int                      num, i, j;
@@ -332,15 +351,7 @@ static void CG_DemoShotAway(int index, float away[2])
     if (Distance(eye, ps->origin) > 128) {
         VectorCopy(shot->start, eye);
     }
-    VectorCopy(shot->hitClient >= 0 ? shot->point : shot->end, target);
-    VectorCopy(target, drawn);
-    if (shot->hitClient >= 0 && cg_entities[shot->hitClient].currentValid) {
-        CG_CalcEntityLerpPositions(&cg_entities[shot->hitClient]);
-        VectorAdd(cg_entities[shot->hitClient].lerpOrigin, shot->hit, drawn);
-        if (Distance(drawn, target) > SHOT_NEAR) {
-            VectorCopy(target, drawn);
-        }
-    }
+    CG_DemoShotTarget(shot, target, drawn);
     VectorSubtract(target, shot->start, target);
     VectorSubtract(drawn, eye, drawn);
     if (VectorLength(target) < SHOT_NEAR || VectorLength(drawn) < SHOT_NEAR) {
@@ -433,8 +444,12 @@ void CG_DemoAim(float kick[2])
 
     CG_DemoAimAt(time, sub, angles);
     CG_DemoKick(time, cg.frametime, kick);
-    for (j = 0; j < 2; j++) {
-        kick[j] += sum[j] + AngleSubtract(angles[j], cg.predicted_player_state.viewangles[j]);
+    {
+        const float blend = Q_min(1.0f, all);
+
+        for (j = 0; j < 2; j++) {
+            kick[j] += sum[j] + blend * AngleSubtract(angles[j], cg.predicted_player_state.viewangles[j]);
+        }
     }
 }
 
@@ -465,15 +480,11 @@ void CG_DemoAim_Behind(int client, const vec3_t eye, vec3_t angles)
         if (!shot->scopeTime || shot->scopeTime > cg.time) {
             continue;
         }
-        VectorCopy(shot->hitClient >= 0 ? shot->point : shot->end, target);
-        if (shot->hitClient >= 0 && shot->hitClient < MAX_CLIENTS && cg_entities[shot->hitClient].currentValid) {
+        {
             vec3_t drawn;
 
-            CG_CalcEntityLerpPositions(&cg_entities[shot->hitClient]);
-            VectorAdd(cg_entities[shot->hitClient].lerpOrigin, shot->hit, drawn);
-            if (Distance(drawn, target) <= SHOT_NEAR) {
-                VectorCopy(drawn, target);
-            }
+            CG_DemoShotTarget(shot, target, drawn);
+            VectorCopy(drawn, target);
         }
         VectorSubtract(target, eye, dir);
         if (VectorLength(dir) < SHOT_NEAR) {

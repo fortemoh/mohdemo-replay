@@ -44,6 +44,11 @@ static struct {
     int   slot;
 } guns[MAX_CLIENTS];
 
+void CG_DemoGuns_Init(void)
+{
+    memset(guns, 0, sizeof(guns));
+}
+
 /*
 ===============
 CG_DemoLastAnim
@@ -143,7 +148,7 @@ static void CG_DemoAddGun(snapshot_t *snap, const entityState_t *pl)
 {
     static const char *const does[] = {"fire", "rechamber", "reload"};
     const frameInfo_t       *fi     = CG_DemoLastAnim(pl, 2);
-    dtiki_t                 *body   = cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex]);
+    dtiki_t                 *body   = CG_DemoBodyTiki(pl);
     dtiki_t                 *tiki;
     entityState_t           *gun;
     const char              *name;
@@ -221,7 +226,7 @@ CG_DemoBodyTiki
 The model of a player's body, falling back to the default when theirs isn't installed
 ===============
 */
-static dtiki_t *CG_DemoBodyTiki(const entityState_t *pl)
+dtiki_t *CG_DemoBodyTiki(const entityState_t *pl)
 {
     dtiki_t *tiki = pl->modelindex > 0 && pl->modelindex < MAX_MODELS
         ? cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex])
