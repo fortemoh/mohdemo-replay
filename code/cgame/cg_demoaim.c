@@ -262,7 +262,7 @@ CG_DemoAimAt
 Their aim at a time, between those known before and after it: the snapshots', and around each shot
 ===============
 */
-static void CG_DemoAimAt(int time, float angles[2])
+static void CG_DemoAimAt(int time, float sub, float angles[2])
 {
     float from[2], to[2];
     int   fromTime = 0, toTime = 0, i, j;
@@ -287,7 +287,7 @@ static void CG_DemoAimAt(int time, float angles[2])
             from[0]  = known[0];
             from[1]  = known[1];
         }
-        if (knownTime >= time && (!toTime || knownTime < toTime)) {
+        if (knownTime && knownTime >= time + (sub > 0 ? 1 : 0) && (!toTime || knownTime < toTime)) {
             toTime = knownTime;
             to[0]  = known[0];
             to[1]  = known[1];
@@ -298,7 +298,7 @@ static void CG_DemoAimAt(int time, float angles[2])
         if (!fromTime || !toTime) {
             angles[j] = fromTime ? from[j] : toTime ? to[j] : cg.predicted_player_state.viewangles[j];
         } else {
-            const float frac = toTime > fromTime ? (float)(time - fromTime) / (toTime - fromTime) : 0;
+            const float frac = toTime > fromTime ? ((float)(time - fromTime) + sub) / (toTime - fromTime) : 0;
 
             angles[j] = LerpAngle(from[j], to[j], frac);
         }
@@ -320,7 +320,7 @@ static void CG_DemoShotAway(int index, float away[2])
     float                 at[2], kick[2], shown[2], scatter[2], left[2];
     int                   i;
 
-    CG_DemoAimAt(shot->time, at);
+    CG_DemoAimAt(shot->time, 0, at);
     CG_DemoKick(shot->time, KICK_DELAY, kick);
     CG_DemoKick(shot->time, cg.frametime, shown);
     CG_DemoScatter(index, scatter);
@@ -377,7 +377,8 @@ void CG_DemoAim(float kick[2])
     const playerState_t *ps = &cg.snap->ps;
     const entityState_t *pl = &cg_entities[ps->clientNum].currentState;
     dtiki_t             *tiki;
-    float                angles[2], away[2], share, all = 0, sum[2] = {0, 0};
+    float                angles[2], away[2], share, all = 0, sum[2] = {0, 0}, sub = 0;
+    const float          renderFrac = cgi.GetRenderTimeFraction();
     int                  time = cg.time, last, i, j;
 
     if (!cg.demoPlayback || (ps->pm_flags & (PMF_CAMERA_VIEW | PMF_TURRET | PMF_INTERMISSION))
@@ -408,9 +409,9 @@ void CG_DemoAim(float kick[2])
         const int gap = last >= 0 && last + 1 < aim.numShots ? aim.shots[last + 1].time - aim.shots[last].time : INT_MAX;
 
         for (i = Q_max(0, last); i <= last + 1 && i < aim.numShots; i++) {
-            const int since = cg.time - (aim.shots[i].time - SHOT_AHEAD);
+            const float since = (float)(cg.time - (aim.shots[i].time - SHOT_AHEAD)) + renderFrac;
 
-            share = 1 - (since < 0 ? (float)-since / Q_min(gap, SHOT_BEFORE) : (float)since / Q_min(gap, SHOT_AFTER));
+            share = 1 - (since < 0 ? -since / Q_min(gap, SHOT_BEFORE) : since / Q_min(gap, SHOT_AFTER));
             if (share <= 0) {
                 continue;
             }
@@ -421,10 +422,16 @@ void CG_DemoAim(float kick[2])
                 sum[j] += share * away[j];
             }
         }
-        time += SHOT_AHEAD * Q_min(1, all);
+        {
+            const float offset = SHOT_AHEAD * Q_min(1, all) + renderFrac;
+            const int   whole  = (int)floorf(offset);
+
+            time += whole;
+            sub = offset - whole;
+        }
     }
 
-    CG_DemoAimAt(time, angles);
+    CG_DemoAimAt(time, sub, angles);
     CG_DemoKick(time, cg.frametime, kick);
     for (j = 0; j < 2; j++) {
         kick[j] += sum[j] + AngleSubtract(angles[j], cg.predicted_player_state.viewangles[j]);
