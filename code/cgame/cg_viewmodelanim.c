@@ -397,10 +397,7 @@ void CG_ViewModelAnimation(refEntity_t *pModel)
         }
     }
 
-    // Replay: after a jump the animation is where it is by then; this frame's time is added below
-    if (cg.demoJumped && !CG_FollowEyes_PlayerState()) {
-        fAnimStart = (cg.time - cg.demoGunTime - cg.frametime) / 1000.0f;
-    }
+    CG_DemoGunAnimStart(&fAnimStart); // Replay:
 
     if (bAnimChanged) {
         switch (cgi.anim->g_iLastVMAnim) {

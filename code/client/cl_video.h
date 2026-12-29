@@ -26,6 +26,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <string>
 
+#ifdef BUILD_DEMO_REPLAY
+
 void CL_VideoInit(void);
 
 // into videos/<name>.mp4 of the game's folder. Returns what went wrong, "" for nothing
@@ -46,3 +48,21 @@ void CL_VideoTakeFrame(void);
 void CL_VideoTakeSound(void);
 // a frame's pixels, on the renderer's readback thread
 void CL_VideoWriteFrame(const unsigned char *pixels, int size);
+
+#else
+
+#include "../qcommon/qcommon.h"
+
+static inline void        CL_VideoInit(void) {}
+static inline std::string CL_VideoStart(const char *name) { (void)name; return {}; }
+static inline std::string CL_VideoStop(void) { return {}; }
+static inline const char *CL_VideoFile(void) { return ""; }
+static inline bool        CL_VideoFailed(void) { return false; }
+static inline int         CL_VideoFrames(void) { return 0; }
+static inline int         CL_VideoFrameMsec(void) { return 0; }
+static inline float       CL_VideoRenderFraction(void) { return Com_RenderTimeFraction(); }
+static inline void        CL_VideoTakeFrame(void) {}
+static inline void        CL_VideoTakeSound(void) {}
+static inline void        CL_VideoWriteFrame(const unsigned char *pixels, int size) { (void)pixels; (void)size; }
+
+#endif // BUILD_DEMO_REPLAY

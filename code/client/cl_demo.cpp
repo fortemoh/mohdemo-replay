@@ -40,6 +40,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <sstream>
 
 // who is filmed when a clip doesn't say: "recorded" (as the demo has it), "behind" or "eyes"
@@ -391,15 +392,13 @@ void CL_DemoStopped(void)
 
 void CL_DemoClearState(void)
 {
-    static clientActive_t before; // too big for the stack
-
     // the next snapshots can be deltas of the level before's
-    before = cl;
+    auto before = std::make_unique<clientActive_t>(cl);
     CL_ClearState();
-    memcpy(cl.snapshots, before.snapshots, sizeof(cl.snapshots));
-    memcpy(cl.parseEntities, before.parseEntities, sizeof(cl.parseEntities));
-    cl.parseEntitiesNum = before.parseEntitiesNum;
-    cl.snap.messageNum  = before.snap.messageNum;
+    memcpy(cl.snapshots, before->snapshots, sizeof(cl.snapshots));
+    memcpy(cl.parseEntities, before->parseEntities, sizeof(cl.parseEntities));
+    cl.parseEntitiesNum = before->parseEntitiesNum;
+    cl.snap.messageNum  = before->snap.messageNum;
 }
 
 void CL_DemoDrawNumber(void)
@@ -441,6 +440,11 @@ bool CL_DemoHidesCenterPrint(const char *text)
         }
     }
     return true;
+}
+
+bool CL_DemoTracksDeaths(int gametype)
+{
+    return clc.demoplaying && (gametype == GT_TEAM_ROUNDS || gametype == GT_OBJECTIVE);
 }
 
 // whether a player has died since the current round began, by the demo's index:

@@ -219,7 +219,7 @@ static void CG_TransitionSnapshot(qboolean differentServer)
     cg.snap  = cg.nextSnap;
     // Added
     cg_prevSnapTime = oldFrame->serverTime;
-    if (cg.demoJumped) {
+    if (CG_DemoJumped()) {
         cg_prevSnapTime = cg.snap->serverTime; // Replay: as in the first snapshot
     }
 

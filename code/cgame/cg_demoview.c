@@ -70,6 +70,14 @@ void CG_DemoView_Init(void)
     memset(&made, 0, sizeof(made));
 }
 
+qboolean CG_DemoFollowEyes(const snapshot_t *snap)
+{
+    demoView_t view;
+
+    cgi.DemoView(snap->serverTime, &view);
+    return view.type == DEMOVIEW_EYES;
+}
+
 static void CG_DemoRecordAngles(int serverTime, const vec3_t angles)
 {
     if (made.numHistory > 0 && made.history[made.numHistory - 1].serverTime == serverTime) {
@@ -573,7 +581,7 @@ qboolean CG_DemoHides(const char *cmd)
     if (!strcmp(cmd, "svlag") || !strcmp(cmd, "stopwatch")) {
         return qtrue;
     }
-    if (cg.demoJumped && (stuffed || strstr(cmd, "print"))) {
+    if (CG_DemoJumped() && (stuffed || strstr(cmd, "print"))) {
         return qtrue;
     }
     if (stuffed) {

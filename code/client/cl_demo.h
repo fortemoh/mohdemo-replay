@@ -26,6 +26,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "client.h"
 
+#ifdef BUILD_DEMO_REPLAY
+
 void CL_DemoInit(void);
 void CL_DemoShutdown(void);
 
@@ -45,6 +47,8 @@ void CL_DemoDrawNumber(void);
 
 // whether a demo doesn't show a message in the middle of the screen
 bool CL_DemoHidesCenterPrint(const char *text);
+// whether round-mode deaths come from the demo's index rather than the scoreboard cvar
+bool CL_DemoTracksDeaths(int gametype);
 // whether a player has died since the current round began, by the demo's index
 bool CL_DemoDeadThisRound(int client);
 
@@ -52,3 +56,41 @@ bool CL_DemoDeadThisRound(int client);
 void CL_DemoView(int serverTime, demoView_t *view);
 void CL_DemoBaseline(int number, entityState_t *state);
 int  CL_DemoShots(int client, int startTime, int endTime, demoShotInfo_t *shots, int maxShots);
+
+#else
+
+void CL_PlayDemo_f(void);
+
+static inline void CL_DemoInit(void) { Cmd_AddCommand("demo", CL_PlayDemo_f); }
+static inline void CL_DemoShutdown(void) { Cmd_RemoveCommand("demo"); }
+static inline int  CL_DemoFrame(int msec) { return msec; }
+static inline void CL_DemoMessage(void) {}
+static inline void CL_DemoStopped(void) {}
+static inline void CL_DemoClearState(void) { CL_ClearState(); }
+static inline bool CL_DemoSeeking(void) { return false; }
+static inline void CL_DemoDrawNumber(void) {}
+static inline bool CL_DemoHidesCenterPrint(const char *text) { (void)text; return false; }
+static inline bool CL_DemoTracksDeaths(int gametype) { (void)gametype; return false; }
+static inline bool CL_DemoDeadThisRound(int client) { (void)client; return false; }
+
+static inline void CL_DemoView(int serverTime, demoView_t *view)
+{
+    (void)serverTime;
+    memset(view, 0, sizeof(*view));
+    view->type   = DEMOVIEW_RECORDED;
+    view->client = -1;
+}
+
+static inline void CL_DemoBaseline(int number, entityState_t *state)
+{
+    (void)number;
+    memset(state, 0, sizeof(*state));
+}
+
+static inline int CL_DemoShots(int client, int startTime, int endTime, demoShotInfo_t *shots, int maxShots)
+{
+    (void)client; (void)startTime; (void)endTime; (void)shots; (void)maxShots;
+    return 0;
+}
+
+#endif // BUILD_DEMO_REPLAY

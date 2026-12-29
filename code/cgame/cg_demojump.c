@@ -29,6 +29,33 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "cg_local.h"
 #include "cg_parsemsg.h"
 
+static int      demoJumps;   // demoView_t's, at the last frame
+static qboolean demoJumped;  // this frame comes after one
+static int      demoGunTime; // when the view model's animation began, at the last one
+
+void CG_DemoInit(void)
+{
+    demoJumps   = 0;
+    demoJumped  = qfalse;
+    demoGunTime = 0;
+    CG_DemoView_Init();
+    CG_DemoGuns_Init();
+    CG_DemoAim_Init();
+}
+
+qboolean CG_DemoJumped(void)
+{
+    return demoJumped;
+}
+
+void CG_DemoGunAnimStart(float *animStart)
+{
+    // after a jump the animation is where it is by then; this frame's time is added below
+    if (demoJumped && !CG_FollowEyes_PlayerState()) {
+        *animStart = (cg.time - demoGunTime - cg.frametime) / 1000.0f;
+    }
+}
+
 // the last snapshot from before the time to draw, or that has it
 static int CG_DemoSnapshotAt(int serverTime)
 {
@@ -50,15 +77,16 @@ void CG_DemoJump(void)
     demoView_t view;
 
     if (!cg.demoPlayback) {
+        demoJumped = qfalse;
         return;
     }
     cgi.DemoView(cg.time, &view);
-    cg.demoJumped = !cg.snap || view.jumps != cg.demoJumps;
-    if (!cg.demoJumped) {
+    demoJumped = !cg.snap || view.jumps != demoJumps;
+    if (!demoJumped) {
         return;
     }
-    cg.demoJumps   = view.jumps;
-    cg.demoGunTime = view.gunTime;
+    demoJumps   = view.jumps;
+    demoGunTime = view.gunTime;
 
     CG_ClearBulletEffects();
     CG_ClearPendingEffects();

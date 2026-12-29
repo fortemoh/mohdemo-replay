@@ -13,7 +13,6 @@ set(CLIENT_SOURCES
     ${SOURCE_DIR}/client/cl_cgame.cpp
     ${SOURCE_DIR}/client/cl_consolecmds.cpp
     ${SOURCE_DIR}/client/cl_crosshair.c
-    ${SOURCE_DIR}/client/cl_demo.cpp
     ${SOURCE_DIR}/client/cl_input.cpp
     ${SOURCE_DIR}/client/cl_invrender.cpp
     ${SOURCE_DIR}/client/cl_keys.cpp
@@ -32,7 +31,6 @@ set(CLIENT_SOURCES
     ${SOURCE_DIR}/client/cl_uiextras.cpp
     ${SOURCE_DIR}/client/cl_uistd.cpp
     ${SOURCE_DIR}/client/cl_uiview3d.cpp
-    ${SOURCE_DIR}/client/cl_video.cpp
     ${SOURCE_DIR}/client/snd_codec_mp3.c
     ${SOURCE_DIR}/client/snd_codec_ogg.c
     ${SOURCE_DIR}/client/snd_codec_opus.c
@@ -56,7 +54,6 @@ set(CLIENT_SOURCES
     ${SOURCE_DIR}/fgame/bg_voteoptions.cpp
     ${SOURCE_DIR}/sdl/sdl_input.c
     ${SOURCE_DIR}/sdl/sdl_mouse.c
-    ${DEMO_SOURCES}
     ${CLIENT_PLATFORM_SOURCES}
 )
 
@@ -87,6 +84,15 @@ endif()
 if(USE_DISCORD)
     list(APPEND CLIENT_DEFINITIONS USE_DISCORD)
     list(APPEND CLIENT_LIBRARY_SOURCES ${SOURCE_DIR}/client/cl_discord.c)
+endif()
+
+if(BUILD_DEMO_REPLAY)
+    list(APPEND CLIENT_DEFINITIONS BUILD_DEMO_REPLAY)
+    list(APPEND CLIENT_SOURCES
+        ${SOURCE_DIR}/client/cl_demo.cpp
+        ${SOURCE_DIR}/client/cl_video.cpp
+        ${DEMO_SOURCES}
+    )
 endif()
 
 # the Competitive HUD's menus, faces, pictures, outlines and shader script

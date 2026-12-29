@@ -235,11 +235,6 @@ extern "C" {
         int clientNum;
 
         qboolean demoPlayback;
-
-        // Replay: jumps in time (cg_demojump.c)
-        int      demoJumps;   // demoView_t's, at the last frame
-        qboolean demoJumped;  // this frame comes after one
-        int      demoGunTime; // when the view model's animation began, at the last one
         qboolean levelShot; // taking a level menu screenshot
 
         // there are only one or two snapshot_t that are relevent at a time
@@ -718,23 +713,7 @@ extern "C" {
     // cg_followeyes.c (Added in Reloaded)
     //
     extern cvar_t *cg_spectatefirstperson;
-    void           CG_DemoJump(void); // Replay: cg_demojump.c
-    void           CG_DemoView_Init(void); // Replay: cg_demoview.c
-    void           CG_DemoView_Snapshot(snapshot_t *snap);
-    void           CG_DemoView_Camera(void);
-    qboolean       CG_DemoSmoothAngles(int client, int t1, int t2, float frac, float out[2]);
-    void           CG_DemoFindDoors(void);
-    qboolean       CG_DemoShowsOther(void);
-    void           CG_DemoSkin(const entityState_t *es, refEntity_t *model);
-    qboolean       CG_DemoHides(const char *cmd);
-    qboolean       CG_DemoHidesHudText(const char *text);
-    void           CG_DemoGuns_Init(void); // Replay: cg_demoguns.c
-    dtiki_t       *CG_DemoBodyTiki(const entityState_t *pl);
-    void           CG_DemoGuns(snapshot_t *snap, qboolean add);
-    void           CG_DemoAim_Init(void); // Replay: cg_demoaim.c
-    void           CG_DemoAim(float kick[2]);
-    void           CG_DemoAim_Behind(int client, const vec3_t eye, vec3_t angles);
-    float          CG_DemoScope(const snapshot_t *snap, const entityState_t *pl);
+#include "cg_demo.h"
     void           CG_FollowEyes_Init(void);
     entityState_t *CG_FollowEyes_Player(snapshot_t *snap, int client, const vec3_t origin);
     qboolean       CG_FollowEyes_OnTurret(const entityState_t *pl);

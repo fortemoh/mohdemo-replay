@@ -82,9 +82,6 @@ void CG_AddBulletTracers(void) {}
 void CG_AddBulletImpacts(void) {}
 void CG_AddBeams(void) {}
 void CG_DrawActive(stereoFrame_t) {}
-void CG_DemoJump(void) {}
-void CG_DemoView_Camera(void) {}
-void CG_DemoAim(float kick[2]) { (void)kick; }
 
 } // extern "C"
 

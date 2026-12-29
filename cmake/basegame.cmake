@@ -18,6 +18,9 @@ file(GLOB_RECURSE CGAME_SOURCES
 
 # Unit tests under cgame/tests must not ship in the cgame module.
 list(FILTER CGAME_SOURCES EXCLUDE REGEX "/cgame/tests/")
+if(NOT BUILD_DEMO_REPLAY)
+    list(FILTER CGAME_SOURCES EXCLUDE REGEX "/cgame/cg_demo[^/]*\\.(c|cpp)$")
+endif()
 
 set(CGAME_BINARY_SOURCES)
 
@@ -80,6 +83,9 @@ if(BUILD_GAME_LIBRARIES)
 
     add_library(                ${CGAME_MODULE_BINARY_BASEGAME} SHARED ${CGAME_SOURCES_BASEGAME} ${BG_SOURCES} ${CGAME_BINARY_SOURCES})
     target_compile_definitions( ${CGAME_MODULE_BINARY_BASEGAME} PRIVATE CGAME_DLL)
+    if(BUILD_DEMO_REPLAY)
+        target_compile_definitions(${CGAME_MODULE_BINARY_BASEGAME} PRIVATE BUILD_DEMO_REPLAY)
+    endif()
     target_link_libraries(      ${CGAME_MODULE_BINARY_BASEGAME} PRIVATE ${COMMON_LIBRARIES})
     set_target_properties(      ${CGAME_MODULE_BINARY_BASEGAME} PROPERTIES OUTPUT_NAME ${CGAME_MODULE_BINARY})
     set_output_dirs(            ${CGAME_MODULE_BINARY_BASEGAME} SUBDIRECTORY ${BASEGAME})

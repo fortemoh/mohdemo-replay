@@ -1417,14 +1417,10 @@ Whether to show the player followed in a snapshot through their eyes: in a demo,
 */
 static qboolean FE_Wanted(const snapshot_t *snap)
 {
-    demoView_t view;
-
     if (!cg.demoPlayback) {
         return cg_spectatefirstperson->integer != 0;
     }
-
-    cgi.DemoView(snap->serverTime, &view);
-    return view.type == DEMOVIEW_EYES;
+    return CG_DemoFollowEyes(snap);
 }
 
 /*

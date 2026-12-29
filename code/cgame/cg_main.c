@@ -258,6 +258,7 @@ void CG_RegisterCvars(void)
     CG_Hitmarker_RegisterCvars();
     // Added: a followed player watched through their eyes (cg_spectatefirstperson)
     CG_FollowEyes_Init();
+    CG_DemoInit(); // Replay:
 }
 /*
 ===============

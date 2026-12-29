@@ -16,6 +16,7 @@ option(BUILD_CLIENT "Build client" ON)
 option(BUILD_RENDERER_VULKAN "Build the Vulkan renderer" ON)
 option(BUILD_GAME_LIBRARIES "Build game module libraries" ON)
 option(BUILD_STANDALONE "Build binaries for standalone games" OFF)
+option(BUILD_DEMO_REPLAY "Build demo replay and video recording support" ON)
 
 option(USE_CODEC_VORBIS "Ogg Vorbis support" ON)
 option(USE_CODEC_OPUS "Ogg Opus support" ON)
@@ -68,7 +69,9 @@ include(libraries/all)
 
 include(version)
 
-include(demo)
+if(BUILD_DEMO_REPLAY)
+    include(demo)
+endif()
 include(server)
 include(renderer_vulkan)
 include(client)
