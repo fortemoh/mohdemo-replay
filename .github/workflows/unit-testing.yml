@@ -12,7 +12,11 @@ concurrency:
 
 jobs:
   build:
-    name: "Running unit tests"
+    name: "Running unit tests (demo replay ${{ matrix.demo_replay }})"
+    strategy:
+      fail-fast: false
+      matrix:
+        demo_replay: ['ON', 'OFF']
     runs-on: ubuntu-latest
     environment: "testing"
     env:
@@ -75,7 +79,7 @@ jobs:
     - name: Configure CMake
       working-directory: ${{github.workspace}}
       run: |
-        cmake -B ./build ${{ env.CMAKE_PARAM }} ./source
+        cmake -B ./build ${{ env.CMAKE_PARAM }} -DBUILD_DEMO_REPLAY=${{ matrix.demo_replay }} ./source
 
     - name: Build
       working-directory: ${{github.workspace}}
