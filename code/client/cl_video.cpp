@@ -281,7 +281,7 @@ static std::string CL_VideoWait(void)
     LARGE_INTEGER size = {};
     std::string   last;
     if (GetFileSizeEx(video.messages, &size) && size.QuadPart > 0) {
-        const DWORD   take = (DWORD)std::min<LONGLONG>(size.QuadPart, 1000);
+        const DWORD   take = (DWORD)(std::min)<LONGLONG>(size.QuadPart, 1000);
         LARGE_INTEGER pos;
         pos.QuadPart = size.QuadPart - take;
         if (SetFilePointerEx(video.messages, pos, NULL, FILE_BEGIN)) {

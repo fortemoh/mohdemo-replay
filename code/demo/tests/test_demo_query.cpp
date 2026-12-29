@@ -338,7 +338,7 @@ static void TestTool(const std::filesystem::path& folder, const char *tool)
 
     CloseHandle(inWrite);
     CloseHandle(outRead);
-    CHECK_EQUAL(WaitForSingleObject(pi.hProcess, 10000), WAIT_OBJECT_0);
+    CHECK_EQUAL(WaitForSingleObject(pi.hProcess, 10000), static_cast<DWORD>(WAIT_OBJECT_0));
     DWORD exitCode = 1;
     CHECK(GetExitCodeProcess(pi.hProcess, &exitCode) && exitCode == 0);
     CloseHandle(pi.hProcess);
