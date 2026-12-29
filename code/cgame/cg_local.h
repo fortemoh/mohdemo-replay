@@ -715,6 +715,8 @@ extern "C" {
     extern cvar_t *cg_spectatefirstperson;
 #include "cg_demo.h"
     void           CG_FollowEyes_Init(void);
+    dtiki_t       *CG_FollowEyes_BodyTiki(const entityState_t *pl);
+    void           CG_FollowEyes_InitEntity(entityState_t *es);
     entityState_t *CG_FollowEyes_Player(snapshot_t *snap, int client, const vec3_t origin);
     qboolean       CG_FollowEyes_OnTurret(const entityState_t *pl);
     const char    *CG_FollowEyes_ModelArg(dtiki_t *tiki, const char *key);

@@ -339,14 +339,25 @@ static void TestBackgroundScopeAndLadderAim()
     demo.Shoot(mateEyes, foeBody);
     demo.WriteSnapshots(5);
 
+    // 4. On a turret (EF_PLAYER_ARTILLERY): head bone holds full (1x) pitch and yaw delta from body yaw
+    demo.entities[MATE].eFlags                = EF_ALLIES | EF_PLAYER_ARTILLERY;
+    demo.entities[MATE].netangles[YAW]        = 10;
+    demo.entities[MATE].bone_angles[0][PITCH] = -15;
+    demo.entities[MATE].bone_angles[0][YAW]   = 20;
+    demo.WriteSnapshots(2);
+    demo.Shoot(mateEyes, foeBody);
+    demo.WriteSnapshots(5);
+
     const DemoIndex index = Index(demo.data);
-    CHECK_EQUAL(index.shots.size(), 3u);
+    CHECK_EQUAL(index.shots.size(), 4u);
     CHECK(index.shots[0].scopedGun);
     CHECK(index.shots[0].scopeTime > 0);
     CHECK(!index.shots[1].scopedGun);
     CHECK_EQUAL(index.shots[1].scopeTime, 0);
     CHECK(std::fabs(index.shots[2].aims[1][PITCH] - (-30.0f)) < 1.0f);
     CHECK(std::fabs(index.shots[2].aims[1][YAW] - 50.0f) < 1.0f);
+    CHECK(std::fabs(index.shots[3].aims[1][PITCH] - (-15.0f)) < 1.0f);
+    CHECK(std::fabs(index.shots[3].aims[1][YAW] - 30.0f) < 1.0f);
 }
 
 // some of everything, to break

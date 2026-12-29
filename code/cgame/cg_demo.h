@@ -51,7 +51,6 @@ void     CG_DemoView_Init(void);
 qboolean CG_DemoSmoothAngles(int client, int t1, int t2, float frac, float out[2]);
 void     CG_DemoFindDoors(void);
 void     CG_DemoGuns_Init(void);
-dtiki_t *CG_DemoBodyTiki(const entityState_t *pl);
 void     CG_DemoGuns(snapshot_t *snap, qboolean add);
 void     CG_DemoAim_Init(void);
 void     CG_DemoAim_Behind(int client, const vec3_t eye, vec3_t angles);

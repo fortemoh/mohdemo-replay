@@ -523,7 +523,7 @@ static void CG_InterpolatePlayerStateCamera(void)
         return;
     }
 
-    f = (float)(cg.time - prev->serverTime) / (next->serverTime - prev->serverTime);
+    f = cg.frameInterpolation;
 
     if (cg.predicted_player_state.stats[STAT_INZOOM] || (cg.snap->ps.pm_flags & PMF_CAMERA_VIEW)) {
         // interpolate fov

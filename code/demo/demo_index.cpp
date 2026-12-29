@@ -1082,9 +1082,12 @@ void DemoReader::SetAim(DemoShot& shot, int which, const Snapshot& snapshot) con
         shot.aims[which][PITCH] = AngleNormalize180(snapshot.ps.viewangles[PITCH]);
         shot.aims[which][YAW]   = snapshot.ps.viewangles[YAW];
     } else if (entity) {
-        if (entity->eFlags & EF_CLIMBWALL) {
-            shot.aims[which][PITCH] = AngleNormalize180(entity->bone_angles[0][PITCH]) * 2.0f;
-            shot.aims[which][YAW]   = entity->angles[YAW] + AngleNormalize180(entity->bone_angles[0][YAW]) * 2.0f;
+        const float headShare = (entity->eFlags & EF_CLIMBWALL)        ? 0.5f
+                              : (entity->eFlags & EF_PLAYER_ARTILLERY) ? 1.0f
+                                                                       : 0.0f;
+        if (headShare) {
+            shot.aims[which][PITCH] = AngleNormalize180(entity->bone_angles[0][PITCH]) / headShare;
+            shot.aims[which][YAW]   = entity->angles[YAW] + AngleNormalize180(entity->bone_angles[0][YAW]) / headShare;
         } else {
             for (int i = 0; i < BODY_BONES; i++) {
                 shot.aims[which][PITCH] += AngleNormalize180(entity->bone_angles[i][PITCH]);

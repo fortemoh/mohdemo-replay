@@ -278,11 +278,21 @@ arrows. NULL otherwise, a server of this code showing them itself too (the clien
 */
 const playerState_t *CG_FollowEyes_PlayerState(void)
 {
-    if (!cg.snap || fe.serverMode || !(cg.snap->ps.pm_flags & PMF_SPECTATING) || cg.snap->ps.clientNum == cg.clientNum) {
+    const playerState_t *ps;
+
+    if (!cg.snap || fe.serverMode || !(cg.snap->ps.pm_flags & PMF_SPECTATING)) {
         return NULL;
     }
+    ps = &cg.snap->ps;
+    if (ps->clientNum == ENTITYNUM_NONE) {
+        return ps;
+    }
+    if (!(ps->pm_flags & PMF_CAMERA_VIEW) && ps->clientNum != cg.clientNum
+        && ps->clientNum == ps->stats[STAT_INFOCLIENT]) {
+        return ps;
+    }
 
-    return &cg.snap->ps;
+    return NULL;
 }
 
 /*
@@ -664,6 +674,51 @@ static qboolean FE_IsClass(dtiki_t *tiki, const char *classname)
 
 /*
 ===============
+CG_FollowEyes_BodyTiki
+
+The model of a player's body, falling back to the default when theirs isn't installed
+===============
+*/
+dtiki_t *CG_FollowEyes_BodyTiki(const entityState_t *pl)
+{
+    dtiki_t *tiki = pl->modelindex > 0 && pl->modelindex < MAX_MODELS
+        ? cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex])
+        : NULL;
+
+    if (!tiki) {
+        tiki = cgi.R_Model_GetHandle(cgi.R_RegisterModel(va("models/player/%s.tik", dm_playermodel->resetString)));
+    }
+    return tiki;
+}
+
+/*
+===============
+CG_FollowEyes_InitEntity
+
+Default fields of a synthetic entity state, as the server initializes one (Level::AllocEdict)
+===============
+*/
+void CG_FollowEyes_InitEntity(entityState_t *es)
+{
+    int i;
+
+    memset(es, 0, sizeof(*es));
+    es->attach_use_angles = qtrue;
+    es->beam_entnum       = ENTITYNUM_NONE;
+    es->groundEntityNum   = ENTITYNUM_NONE;
+    es->scale             = 1;
+    es->alpha             = 1;
+    es->constantLight     = 0xffffff;
+    es->actionWeight      = 1;
+    es->quat[3]           = 1;
+    for (i = 0; i < NUM_BONE_CONTROLLERS; i++) {
+        es->bone_tag[i]     = -1;
+        es->bone_quat[i][3] = 1;
+    }
+}
+
+/*
+===============
 CG_FollowEyes_Weapon
 
 The gun in the player's hands: an entity on one of them whose model is a weapon, or Spearhead's packed MG42
@@ -672,7 +727,7 @@ The gun in the player's hands: an entity on one of them whose model is a weapon,
 */
 const entityState_t *CG_FollowEyes_Weapon(const snapshot_t *snap, const entityState_t *pl, dtiki_t **tikiOut)
 {
-    dtiki_t *ptiki = cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex]);
+    dtiki_t *ptiki = CG_FollowEyes_BodyTiki(pl);
     int      i;
 
     if (!ptiki) {
@@ -720,7 +775,7 @@ static qboolean FE_Airborne(const entityState_t *pl)
     const char        *anim;
     int                i;
 
-    tiki = cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex]);
+    tiki = CG_FollowEyes_BodyTiki(pl);
     if (!tiki) {
         return qfalse;
     }
@@ -777,7 +832,7 @@ static qboolean FE_Shooter(const snapshot_t *snap, const entityState_t *pl, cons
                 fi = &es->frameInfo[j];
             }
         }
-        tiki = cgi.R_Model_GetHandle(cgs.model_draw[es->modelindex]);
+        tiki = CG_FollowEyes_BodyTiki(es);
         if (!fi || !tiki || fi->time > 0.3f) {
             continue;
         }
@@ -1071,7 +1126,11 @@ qboolean CG_FollowEyes_OnTurret(const entityState_t *pl)
             fi = &pl->frameInfo[i];
         }
     }
-    name = fi ? cgi.Anim_NameForNum(cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex]), fi->index) : NULL;
+    {
+        dtiki_t *tiki = CG_FollowEyes_BodyTiki(pl);
+
+        name = fi && tiki ? cgi.Anim_NameForNum(tiki, fi->index) : NULL;
+    }
 
     return name && !Q_stricmpn(name, "turret_", 7);
 }
@@ -1178,7 +1237,7 @@ view model taken from the models the server registered for it; with none (not re
 it is.
 ===============
 */
-static void FE_Turret(snapshot_t *snap, playerState_t *ps, int follow, int playerModel, const vec3_t eye)
+static void FE_Turret(snapshot_t *snap, playerState_t *ps, int follow, const entityState_t *pl, const vec3_t eye)
 {
     const entityState_t *turret = NULL;
     const frameInfo_t   *fi     = NULL;
@@ -1271,7 +1330,7 @@ static void FE_Turret(snapshot_t *snap, playerState_t *ps, int follow, int playe
         }
     }
     vmTiki = vmIndex ? cgi.R_Model_GetHandle(cgs.model_draw[vmIndex]) : NULL;
-    ptiki  = cgi.R_Model_GetHandle(cgs.model_draw[playerModel]);
+    ptiki  = CG_FollowEyes_BodyTiki(pl);
     if (!vmTiki || !ptiki || snap->numEntities >= MAX_ENTITIES_IN_SNAPSHOT) {
         return;
     }
@@ -1281,27 +1340,16 @@ static void FE_Turret(snapshot_t *snap, playerState_t *ps, int follow, int playe
         }
     }
 
-    // a new entity's state as the server makes it (Level::AllocEdict), the view model's (P_CreateViewModel)
-    memset(&vm, 0, sizeof(vm));
-    vm.number            = FE_TURRET_VIEWMODEL;
-    vm.eType             = ET_MODELANIM;
-    vm.modelindex        = vmIndex;
-    vm.parent            = follow;
-    vm.tag_num           = cgi.Tag_NumForName(ptiki, "eyes bone");
-    vm.attach_use_angles = qtrue;
-    vm.beam_entnum       = ENTITYNUM_NONE;
-    vm.groundEntityNum   = ENTITYNUM_NONE;
-    vm.scale             = turret->scale;
-    vm.alpha             = 1;
-    vm.constantLight     = 0xffffff;
-    vm.renderfx          = RF_FRAMELERP | RF_ALWAYSDRAW;
-    vm.usageIndex        = turret->usageIndex;
-    vm.actionWeight      = 1;
-    vm.quat[3]           = 1;
-    for (i = 0; i < NUM_BONE_CONTROLLERS; i++) {
-        vm.bone_tag[i]     = -1;
-        vm.bone_quat[i][3] = 1;
-    }
+    // the turret's view model (P_CreateViewModel)
+    CG_FollowEyes_InitEntity(&vm);
+    vm.number     = FE_TURRET_VIEWMODEL;
+    vm.eType      = ET_MODELANIM;
+    vm.modelindex = vmIndex;
+    vm.parent     = follow;
+    vm.tag_num    = cgi.Tag_NumForName(ptiki, "eyes bone");
+    vm.scale      = turret->scale;
+    vm.renderfx   = RF_FRAMELERP | RF_ALWAYSDRAW;
+    vm.usageIndex = turret->usageIndex;
     // its animations: the turret's, slot by slot (TurretGun::P_SetWeaponAnim starts each on both; a new slot
     // each shot is what plays its sound and flash again)
     idle = cgi.Anim_NumForName(vmTiki, "idle");
@@ -1446,7 +1494,8 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
     if (!cg.demoPlayback && (ps->pm_flags & PMF_SPECTATING)) {
         const int want = cg_spectatefirstperson->integer ? 1 : 0;
 
-        if (ps->clientNum != cg.clientNum) {
+        if (!(ps->pm_flags & PMF_CAMERA_VIEW) && ps->clientNum != cg.clientNum
+            && ps->clientNum == ps->stats[STAT_INFOCLIENT]) {
             fe.serverMode = qtrue;
         }
         if (fe.serverMode && want != fe.modeSent) {
@@ -1460,8 +1509,9 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
     }
 
     follow = -1;
+    // stock servers can leave an unspawned spectator's ps->clientNum at 0
     if (wanted && !fe.serverMode && (ps->pm_flags & PMF_SPECTATING)
-        && (ps->pm_flags & PMF_CAMERA_VIEW) && ps->clientNum == cg.clientNum
+        && (ps->pm_flags & PMF_CAMERA_VIEW) && (ps->clientNum == cg.clientNum || ps->clientNum == 0)
         // (not at the match's end, frozen too: the camera may be the map's, not the one behind them)
         && (~ps->pm_flags & (PMF_INTERMISSION | PMF_FROZEN))) {
         follow = ps->stats[STAT_INFOCLIENT];
@@ -1628,7 +1678,7 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
     // the upper body's, in either of its two slots: a first-person animation starts with one, and is idle again with
     // one that has none, or once the last to start fades out (the state machine is back in a state without one)
     {
-        dtiki_t *ptiki   = cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex]);
+        dtiki_t *ptiki   = CG_FollowEyes_BodyTiki(pl);
         int      started = -1;
         float    weight;
 
@@ -1711,7 +1761,7 @@ void CG_FollowEyes_Snapshot(snapshot_t *snap)
 
         VectorCopy(pl->origin, eye);
         eye[2] += ps->viewheight;
-        FE_Turret(snap, ps, follow, pl->modelindex, eye);
+        FE_Turret(snap, ps, follow, pl, eye);
     } else {
         fe.turretAnim.index = -1;
         fe.turretSlot       = -1;

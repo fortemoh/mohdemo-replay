@@ -495,10 +495,17 @@ static bool CL_DemoReadView(const std::string& name, demoViewType_t *view)
 // the player a snapshot shows, whom the recorder follows when it isn't them, or -1
 static int CL_DemoShown(const playerState_t& ps)
 {
-    if (ps.clientNum != clc.clientNum || !(ps.pm_flags & PMF_SPECTATING)) {
+    if (!(ps.pm_flags & PMF_SPECTATING)) {
         return ps.clientNum;
     }
-    return ps.pm_flags & PMF_CAMERA_VIEW ? ps.stats[STAT_INFOCLIENT] : -1;
+    if (ps.pm_flags & PMF_CAMERA_VIEW) {
+        return ps.stats[STAT_INFOCLIENT];
+    }
+    // Reloaded server-side first-person follow (SVF_VIEWCLIENT); stock servers can leave unspawned spectators at 0
+    if (ps.clientNum != clc.clientNum && ps.clientNum == ps.stats[STAT_INFOCLIENT]) {
+        return ps.clientNum;
+    }
+    return -1;
 }
 
 void CL_DemoView(int serverTime, demoView_t *view)

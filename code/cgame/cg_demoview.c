@@ -60,9 +60,12 @@ static struct {
     int               client;
     int               serverTime;
     vec3_t            origin;
+    vec3_t            velocity;
     float             pitch; // while they lived
     demoAngleSample_t history[MAX_ANGLE_HISTORY];
     int               numHistory;
+    int               behindClient;
+    float             behindViewHeight;
 } made;
 
 void CG_DemoView_Init(void)
@@ -152,7 +155,7 @@ Whether a player begins a jump: the server has their eyes lower then
 */
 static qboolean CG_DemoTakesOff(const entityState_t *pl)
 {
-    dtiki_t *tiki = CG_DemoBodyTiki(pl);
+    dtiki_t *tiki = CG_FollowEyes_BodyTiki(pl);
     int      i;
 
     for (i = 0; tiki && i < MAX_FRAMEINFOS; i++) {
@@ -199,28 +202,34 @@ CG_DemoMakePlayerState
 Makes ps that of a player the demo only has the entity of. What the game shows of the match stays the recorder's
 ===============
 */
-static void CG_DemoMakePlayerState(snapshot_t *snap, const entityState_t *pl)
+static void CG_DemoMakePlayerState(snapshot_t *snap, const entityState_t *pl, qboolean kept)
 {
     playerState_t *ps   = &snap->ps;
     const int      msec = snap->serverTime - made.serverTime;
     const float    zoom = CG_DemoScope(snap, pl);
-    vec3_t    mins, maxs;
+    vec3_t         mins, maxs;
 
-    if (pl->number != made.client || msec <= 0 || msec > 1000) {
+    if (pl->number != made.client || (!kept && (msec <= 0 || msec > 1000))) {
         memset(&made, 0, sizeof(made));
         VectorCopy(pl->origin, made.origin);
     }
 
-    VectorSubtract(pl->origin, made.origin, ps->velocity);
-    VectorScale(ps->velocity, made.serverTime ? 1000.0f / msec : 0, ps->velocity);
+    if (kept) {
+        // out of PVS for a moment: carry last velocity without resetting the origin timestamp
+        VectorCopy(made.velocity, ps->velocity);
+    } else {
+        VectorSubtract(pl->origin, made.origin, ps->velocity);
+        VectorScale(ps->velocity, made.serverTime ? 1000.0f / msec : 0, ps->velocity);
+        VectorCopy(ps->velocity, made.velocity);
+    }
     VectorCopy(pl->origin, ps->origin);
     CG_DemoViewAngles(pl, ps->viewangles);
 
-    // their eyes' height, from the box around them
+    // their eyes' height, from the box around them (both crouch-still and crouch-moving use CROUCH_VIEWHEIGHT)
     IntegerToBoundingBox(pl->solid, mins, maxs);
     if (pl->eFlags & EF_DEAD) {
         ps->viewheight = DEAD_VIEWHEIGHT;
-    } else if (maxs[2] <= CROUCH_MAXS_Z) {
+    } else if (maxs[2] > 0 && maxs[2] <= CROUCH_RUN_MAXS_Z) {
         ps->viewheight = CROUCH_VIEWHEIGHT;
     } else {
         ps->viewheight = CG_DemoTakesOff(pl) ? JUMP_START_VIEWHEIGHT : DEFAULT_VIEWHEIGHT;
@@ -247,14 +256,16 @@ static void CG_DemoMakePlayerState(snapshot_t *snap, const entityState_t *pl)
     VectorClear(ps->damage_angles);
     VectorSet4(ps->blend, 0, 0, 0, 0);
 
-    made.client     = pl->number;
-    made.serverTime = snap->serverTime;
-    made.pitch      = ps->viewangles[PITCH];
-    VectorCopy(pl->origin, made.origin);
-    if (pl->eFlags & EF_DEAD) {
-        made.numHistory = 0;
-    } else {
-        CG_DemoRecordAngles(snap->serverTime, ps->viewangles);
+    made.client = pl->number;
+    made.pitch  = ps->viewangles[PITCH];
+    if (!kept) {
+        made.serverTime = snap->serverTime;
+        VectorCopy(pl->origin, made.origin);
+        if (pl->eFlags & EF_DEAD) {
+            made.numHistory = 0;
+        } else {
+            CG_DemoRecordAngles(snap->serverTime, ps->viewangles);
+        }
     }
 }
 
@@ -351,13 +362,19 @@ void CG_DemoView_Snapshot(snapshot_t *snap)
     }
 
     cgi.DemoView(snap->serverTime, &view);
-    own      = view.client == ps->clientNum;
+    // stock servers can leave an unspawned spectator's ps->clientNum at 0, so a spectating snapshot is only a
+    // player's own first-person state under Reloaded's server-side first-person follow (SVF_VIEWCLIENT)
+    own = view.client == ps->clientNum
+        && (!(ps->pm_flags & PMF_SPECTATING)
+            || (!(ps->pm_flags & PMF_CAMERA_VIEW) && ps->clientNum != cg.clientNum
+                && ps->clientNum == ps->stats[STAT_INFOCLIENT]));
     followed = !own && (ps->pm_flags & FOLLOWING) == FOLLOWING && view.client == ps->stats[STAT_INFOCLIENT];
     CG_DemoGuns(snap, view.type != DEMOVIEW_RECORDED && !own && !followed);
     if (view.type == DEMOVIEW_RECORDED || (view.type == DEMOVIEW_EYES && own) || (ps->pm_flags & PMF_INTERMISSION)) {
         return;
     }
 
+    const int hadEntities = snap->numEntities;
     pl = CG_FollowEyes_Player(snap, view.client, own || followed ? ps->origin : NULL);
     if (!pl) {
         return;
@@ -366,7 +383,7 @@ void CG_DemoView_Snapshot(snapshot_t *snap)
     if (own) {
         ps->stats[STAT_INFOCLIENT_HEALTH] = ps->stats[STAT_HEALTH] * 100 / Q_max(1, ps->stats[STAT_MAXHEALTH]);
     } else if (!followed) {
-        CG_DemoMakePlayerState(snap, pl);
+        CG_DemoMakePlayerState(snap, pl, snap->numEntities > hadEntities);
         // the parts of the level the recorder can't see are drawn too
         memset(snap->areamask, 0, sizeof(snap->areamask));
         CG_DemoAddDoors(snap);
@@ -413,9 +430,9 @@ void CG_DemoView_Camera(void)
     const playerState_t *ps   = &cg.snap->ps;
     const playerState_t *next = cg.nextSnap ? &cg.nextSnap->ps : ps;
     const int            client = ps->stats[STAT_INFOCLIENT];
-    vec3_t               eye, forward, right, up, end;
+    vec3_t               eye, traceStart, forward, right, up, end;
     trace_t              trace;
-    float                f = cg.frameInterpolation;
+    float                f = cg.frameInterpolation, vh;
     int                  i;
 
     if (!cg.demoPlayback || ps->clientNum != ENTITYNUM_NONE) {
@@ -437,7 +454,24 @@ void CG_DemoView_Camera(void)
             cg.camera_angles[YAW]   = smooth[YAW];
         }
     }
-    eye[2] += ps->viewheight + f * (next->viewheight - ps->viewheight);
+    vh = ps->viewheight + f * (next->viewheight - ps->viewheight);
+    if (ps->stats[STAT_INFOCLIENT_HEALTH] == DEMO_NO_HEALTH) {
+        if (made.behindClient != client || !made.behindViewHeight) {
+            made.behindClient     = client;
+            made.behindViewHeight = vh;
+        } else {
+            const float delta = vh - made.behindViewHeight;
+            const float step  = (cg.frametime / 1000.0f) * delta * 12.5f;
+
+            if (fabsf(delta) <= fabsf(step) || fabsf(delta) < 0.1f) {
+                made.behindViewHeight = vh;
+            } else {
+                made.behindViewHeight += step;
+            }
+        }
+        vh = made.behindViewHeight;
+    }
+    eye[2] += vh;
     if (cg.camera_fov < 60 && ps->stats[STAT_INFOCLIENT_HEALTH] == DEMO_NO_HEALTH) {
         CG_DemoAim_Behind(client, eye, cg.camera_angles);
     }
@@ -446,7 +480,19 @@ void CG_DemoView_Camera(void)
     VectorMA(eye, BEHIND_FORWARD, forward, end);
     VectorMA(end, BEHIND_UP, up, end);
     VectorMA(end, BEHIND_LEAN * LerpAngle(ps->fLeanAngle, next->fLeanAngle, f), right, end);
-    CG_Trace(&trace, eye, mins, maxs, end, client, MASK_SPECTATEFOLLOW, qfalse, qtrue, "Demo Camera");
+
+    // stock servers start the collision trace near the top of the player's box (Player::GetSpectateFollowOrientation)
+    VectorCopy(eye, traceStart);
+    if (client >= 0 && client < MAX_CLIENTS && cg_entities[client].currentValid
+        && cg_entities[client].currentState.solid) {
+        vec3_t bmins, bmaxs;
+
+        IntegerToBoundingBox(cg_entities[client].currentState.solid, bmins, bmaxs);
+        if (bmaxs[2] > 2) {
+            traceStart[2] = eye[2] - vh + bmaxs[2] - 2.0f;
+        }
+    }
+    CG_Trace(&trace, traceStart, mins, maxs, end, client, MASK_SPECTATEFOLLOW, qfalse, qtrue, "Demo Camera");
 
     VectorCopy(trace.endpos, cg.camera_origin);
     cg.camera_angles[PITCH] += BEHIND_PITCH * trace.fraction;

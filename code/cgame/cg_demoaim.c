@@ -49,6 +49,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // of its own snapshot, 500 shots of 3 demos went as far from the crosshair as their guns scatter (half of the first
 // 0.6 deg, of those in a burst 1.5), with others further
 #define KICK_DELAY 50
+// msec after a shot fires that its own recoil appears on screen (fixed, independent of export FPS)
+#define KICK_SHOWN 1
 
 // msec a scope stays on after its shot, the middle of 1,783 real ones, and is on before at most
 #define SCOPE_AFTER  200
@@ -152,7 +154,7 @@ a shot, till a moment after, but not while they reload or change guns
 float CG_DemoScope(const snapshot_t *snap, const entityState_t *pl)
 {
     static const char *const busy[] = {"reload", "_raise", "_lower"};
-    dtiki_t                 *body   = CG_DemoBodyTiki(pl);
+    dtiki_t                 *body   = CG_FollowEyes_BodyTiki(pl);
     demoShotInfo_t           shots[8];
     dtiki_t                 *gun;
     int                      num, i, j;
@@ -345,7 +347,7 @@ static void CG_DemoShotAway(int index, float away[2])
 
     CG_DemoAimAt(shot->time, 0, at);
     CG_DemoKick(shot->time, KICK_DELAY, kick);
-    CG_DemoKick(shot->time, cg.frametime, shown);
+    CG_DemoKick(shot->time, KICK_SHOWN, shown);
     CG_DemoScatter(index, scatter);
     VectorSubtract(shot->end, shot->start, dir);
     vectoangles(dir, went);
@@ -424,12 +426,7 @@ void CG_DemoAim(float kick[2])
     // the last shot whose gun has fired, and the next
     for (last = -1; last + 1 < aim.numShots && aim.shots[last + 1].time - SHOT_AHEAD <= cg.time; last++) {}
 
-    if (last >= 0 && cg.time - (aim.shots[last].time - SHOT_AHEAD) < cg.frametime) {
-        // it fires in this frame: the crosshair is right where it was
-        time = aim.shots[last].time;
-        all  = 1;
-        CG_DemoShotAway(last, sum);
-    } else {
+    {
         const int gap = last >= 0 && last + 1 < aim.numShots ? aim.shots[last + 1].time - aim.shots[last].time : INT_MAX;
 
         for (i = Q_max(0, last); i <= last + 1 && i < aim.numShots; i++) {
@@ -447,7 +444,7 @@ void CG_DemoAim(float kick[2])
             }
         }
         {
-            const float offset = SHOT_AHEAD * Q_min(1, all) + renderFrac;
+            const float offset = SHOT_AHEAD * Q_min(1.0f, all) + renderFrac;
             const int   whole  = (int)floorf(offset);
 
             time += whole;
@@ -456,7 +453,7 @@ void CG_DemoAim(float kick[2])
     }
 
     CG_DemoAimAt(time, sub, angles);
-    CG_DemoKick(time, cg.frametime, kick);
+    CG_DemoKick(time, KICK_SHOWN, kick);
     {
         const float blend = Q_min(1.0f, all);
 
@@ -476,6 +473,7 @@ zoom instead of drifting with quantized bone angles
 */
 void CG_DemoAim_Behind(int client, const vec3_t eye, vec3_t angles)
 {
+    const float    now = (float)cg.time + cgi.GetRenderTimeFraction();
     demoShotInfo_t shots[8];
     int            num, i, j;
 
@@ -483,12 +481,12 @@ void CG_DemoAim_Behind(int client, const vec3_t eye, vec3_t angles)
         return;
     }
     num = cgi.DemoShots(
-        client, cg.time + SHOT_AHEAD - SCOPE_AFTER, cg.time + SCOPE_BEFORE, shots, ARRAY_LEN(shots)
+        client, cg.time + SHOT_AHEAD - SHOT_AFTER, cg.time + SCOPE_BEFORE, shots, ARRAY_LEN(shots)
     );
     for (i = 0; i < num; i++) {
         const demoShotInfo_t *shot = &shots[i];
         vec3_t                target, dir, went;
-        float                 frac;
+        float                 fireAt, frac;
 
         if (!shot->scopeTime || shot->scopeTime > cg.time) {
             continue;
@@ -503,7 +501,14 @@ void CG_DemoAim_Behind(int client, const vec3_t eye, vec3_t angles)
             return;
         }
 
-        frac = (float)(cg.time - shot->scopeTime) / Q_max(1, shot->time - SHOT_AHEAD - shot->scopeTime);
+        fireAt = (float)(shot->time - SHOT_AHEAD);
+        if (now <= fireAt) {
+            frac = (now - shot->scopeTime) / Q_max(1.0f, fireAt - shot->scopeTime);
+        } else if (now <= fireAt + SCOPE_AFTER) {
+            frac = 1.0f;
+        } else {
+            frac = 1.0f - (now - (fireAt + SCOPE_AFTER)) / (SHOT_AFTER - SCOPE_AFTER);
+        }
         frac = Q_clamp_float(frac, 0, 1);
         frac = frac * frac * (3 - 2 * frac);
         for (j = 0; j < 2; j++) {

@@ -148,7 +148,7 @@ static void CG_DemoAddGun(snapshot_t *snap, const entityState_t *pl)
 {
     static const char *const does[] = {"fire", "rechamber", "reload"};
     const frameInfo_t       *fi     = CG_DemoLastAnim(pl, 2);
-    dtiki_t                 *body   = CG_DemoBodyTiki(pl);
+    dtiki_t                 *body   = CG_FollowEyes_BodyTiki(pl);
     dtiki_t                 *tiki;
     entityState_t           *gun;
     const char              *name;
@@ -181,29 +181,16 @@ static void CG_DemoAddGun(snapshot_t *snap, const entityState_t *pl)
     guns[pl->number].anim = anim;
     guns[pl->number].time = time;
 
-    // a new entity's state as the server makes it (Level::AllocEdict)
     gun = &snap->entities[snap->numEntities++];
-    memset(gun, 0, sizeof(*gun));
-    gun->number           = GUN_NUMBER(pl->number);
-    gun->eType            = ET_ITEM;
-    gun->modelindex       = model;
-    gun->parent           = pl->number;
-    gun->tag_num          = tag;
-    gun->attach_use_angles = qtrue;
-    gun->beam_entnum      = ENTITYNUM_NONE;
-    gun->groundEntityNum  = ENTITYNUM_NONE;
-    gun->scale            = 1;
-    gun->alpha            = 1;
-    gun->constantLight    = 0xffffff;
-    gun->renderfx         = RF_FRAMELERP;
-    gun->usageIndex       = 1;
-    gun->actionWeight     = 1;
-    gun->quat[3]          = 1;
+    CG_FollowEyes_InitEntity(gun);
+    gun->number     = GUN_NUMBER(pl->number);
+    gun->eType      = ET_ITEM;
+    gun->modelindex = model;
+    gun->parent     = pl->number;
+    gun->tag_num    = tag;
+    gun->renderfx   = RF_FRAMELERP;
+    gun->usageIndex = 1;
     VectorCopy(pl->origin, gun->origin);
-    for (i = 0; i < NUM_BONE_CONTROLLERS; i++) {
-        gun->bone_tag[i]     = -1;
-        gun->bone_quat[i][3] = 1;
-    }
     gun->frameInfo[guns[pl->number].slot].index  = anim;
     gun->frameInfo[guns[pl->number].slot].time   = time;
     gun->frameInfo[guns[pl->number].slot].weight = 1;
@@ -217,25 +204,6 @@ static void CG_DemoNoteGun(int held[GUNS_HELD], int model)
     for (i = 0; i < GUNS_HELD - 1 && held[i] != model; i++) {}
     memmove(&held[1], &held[0], i * sizeof(held[0]));
     held[0] = model;
-}
-
-/*
-===============
-CG_DemoBodyTiki
-
-The model of a player's body, falling back to the default when theirs isn't installed
-===============
-*/
-dtiki_t *CG_DemoBodyTiki(const entityState_t *pl)
-{
-    dtiki_t *tiki = pl->modelindex > 0 && pl->modelindex < MAX_MODELS
-        ? cgi.R_Model_GetHandle(cgs.model_draw[pl->modelindex])
-        : NULL;
-
-    if (!tiki) {
-        tiki = cgi.R_Model_GetHandle(cgi.R_RegisterModel(va("models/player/%s.tik", dm_playermodel->resetString)));
-    }
-    return tiki;
 }
 
 /*
@@ -264,7 +232,7 @@ static void CG_DemoHolsters(snapshot_t *snap)
         const entityState_t *es = &snap->entities[i];
 
         if (es->eType == ET_PLAYER && es->number >= 0 && es->number < MAX_CLIENTS) {
-            body[es->number] = CG_DemoBodyTiki(es);
+            body[es->number] = CG_FollowEyes_BodyTiki(es);
         }
     }
 
