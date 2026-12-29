@@ -112,6 +112,11 @@ void *Z_TagMalloc(int size, int tag)
     return malloc(size);
 }
 
+void *Z_TagMallocDebug(int size, int tag, const char *label, const char *file, int line)
+{
+    return malloc(size);
+}
+
 void Z_Free(void *ptr)
 {
     free(ptr);
