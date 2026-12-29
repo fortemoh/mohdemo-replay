@@ -505,7 +505,7 @@ FILE *Sys_Mkfifo( const char *ospath )
 	return NULL;
 }
 
-// Replay: non-blocking inbound Win32 named pipe for com_pipefile (\\.\pipe\<name>)
+// Replay: non-blocking inbound Win32 named pipe for com_pipefile (\\.\pipe\<name>), from this computer only
 static HANDLE     win_pipe            = INVALID_HANDLE_VALUE;
 static HANDLE     win_pipe_event      = NULL;
 static OVERLAPPED win_pipe_ov;
@@ -563,7 +563,7 @@ qboolean Sys_PipeCreate( const char *name )
 	win_pipe = CreateNamedPipeA(
 		pipeName,
 		PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED,
-		PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+		PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
 		1, 0, 65536, 0, NULL );
 	if( win_pipe == INVALID_HANDLE_VALUE )
 	{
