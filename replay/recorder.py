@@ -1,6 +1,7 @@
 """Records one job: its clips, demo after demo in one game, then joins the parts."""
 
 import os
+import sys
 import tempfile
 import time
 
@@ -8,6 +9,7 @@ from PySide6.QtCore import QElapsedTimer, QObject, QProcess, QTimer, Signal
 
 from .game import Game, State, look_cvars, video_cvars
 from .jobs import Job, Part, Status, free_path, write_clip_list
+from .runtime import clean_process_env, is_frozen
 from .text import about, count, demo_name
 
 PARTS_LIST = "parts.txt"
@@ -238,6 +240,8 @@ class Recorder(QObject):
             self._finish(Status.FAILED, f"Can't write in {job.folder}: {error.strerror}")
             return
         self._joiner = QProcess(self)
+        if is_frozen() and sys.platform != "win32":
+            self._joiner.setProcessEnvironment(clean_process_env())
         self._joiner.setWorkingDirectory(job.folder)
         self._joiner.readyReadStandardOutput.connect(self._show_joining)
         self._joiner.finished.connect(self._joined)

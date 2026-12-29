@@ -1,13 +1,16 @@
 """Settings: where the game is, how videos are made and the words starred out."""
 
+import os
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QLabel, QLineEdit, QMessageBox,
     QPlainTextEdit, QPushButton, QSlider, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from .runtime import has_game_files, normalize_game_folder
 from .settings import CENSOR_WORDS, CODECS, Settings, parse_size
-from .widgets import PathField, on_click, row
+from .widgets import PathField, faint, on_click, row
 
 
 def menu(options, chosen, editable: bool = False) -> QComboBox:
@@ -45,10 +48,37 @@ class SettingsDialog(QDialog):
         self.game = PathField(self._settings.game, "The folder with the game files", folder=True)
         self.game.setToolTip("The folder with main/Pak0.pk3")
         self.ffmpeg = PathField(self._settings.encoding.ffmpeg, "The FFmpeg program", folder=False)
-        form.addRow("Game program", self.exe)
+        if not self._settings.game:
+            bundled = os.path.isfile(self._settings.exe) and bool(self._settings.encoding.ffmpeg)
+            hint = QLabel(
+                "The game engine and FFmpeg are already included. Choose your Medal of Honor: Allied Assault "
+                "folder below (the one with main/Pak0.pk3). Nothing inside it is modified."
+                if bundled else
+                "Choose your Medal of Honor: Allied Assault folder (the one with main/Pak0.pk3). "
+                "Nothing inside it is modified."
+            )
+            hint.setWordWrap(True)
+            form.addRow(hint)
+        self._game_hint = faint(QLabel())
+        self._game_hint.setWordWrap(True)
+        self.game._edit.textChanged.connect(self._update_game_hint)
+        self._update_game_hint()
         form.addRow("Game files folder", self.game)
+        form.addRow("", self._game_hint)
+        form.addRow("Game program", self.exe)
         form.addRow("FFmpeg program", self.ffmpeg)
         return page
+
+    def _update_game_hint(self) -> None:
+        folder = self.game.path()
+        if not folder:
+            self._game_hint.setText("Pick the folder containing main/Pak0.pk3.")
+        elif has_game_files(normalize_game_folder(folder)):
+            self._game_hint.setText("Found Allied Assault game files (main/Pak0.pk3).")
+        elif os.path.isdir(folder):
+            self._game_hint.setText("No main/Pak0.pk3 found here — pick the folder that has main inside it.")
+        else:
+            self._game_hint.setText("This folder doesn't exist.")
 
     def _video(self) -> QWidget:
         encoding = self._settings.encoding
@@ -112,7 +142,7 @@ class SettingsDialog(QDialog):
             QMessageBox.warning(self, "Settings", "The video size should be like 1920x1080.")
             return
         settings, encoding, look = self._settings, self._settings.encoding, self._settings.look
-        settings.exe, settings.game = self.exe.path(), self.game.path()
+        settings.exe, settings.game = self.exe.path(), normalize_game_folder(self.game.path())
         encoding.ffmpeg = self.ffmpeg.path()
         if size:
             encoding.size = f"{size[0]}x{size[1]}"

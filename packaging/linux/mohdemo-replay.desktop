@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MoH Demo Replay
+Comment=Browse Allied Assault demos and record frag videos
+Exec=MoH-Demo-Replay %f
+Icon=mohdemo-replay
+Terminal=false
+Categories=Game;AudioVideo;Video;
+StartupWMClass=mohreplay

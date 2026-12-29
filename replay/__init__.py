@@ -1,1 +1,3 @@
-"""MoH Demo Replay: videos of the frags in Allied Assault demos."""
+"""MoH Demo Replay: watch Allied Assault demos and record their frags."""
+
+__version__ = "1.0.0"

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
@@ -11,6 +12,7 @@ from PySide6.QtCore import QObject, QProcess, Signal
 
 from . import store
 from .jobs import Clip
+from .runtime import clean_process_env, is_frozen
 from .text import either
 
 WEAPON_WORDS = {"sniper": "sniper", "rifle": "rifle", "smg": "SMG", "mg": "StG / BAR", "shotgun": "shotgun",
@@ -156,6 +158,8 @@ class Tool(QObject):
         return self._process.state() != QProcess.ProcessState.NotRunning
 
     def _start(self) -> None:
+        if is_frozen() and sys.platform != "win32":
+            self._process.setProcessEnvironment(clean_process_env())
         self._process.start(self._program, ["serve"])
         if self.running:
             self._open()

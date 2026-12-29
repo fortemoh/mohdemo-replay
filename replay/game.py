@@ -13,9 +13,10 @@ from dataclasses import dataclass
 if sys.platform == "win32":
     import _winapi
 
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
+from PySide6.QtCore import QObject, QProcess, QTimer, Signal
 
 from . import store
+from .runtime import clean_process_env, is_frozen
 from .settings import VIEWMODEL_CVARS, Encoding, Look, config_path
 
 PIPE = "replay_pipe"
@@ -138,9 +139,10 @@ class Game(QObject):
         self._process = QProcess(self)
         self._process.setStandardOutputFile(QProcess.nullDevice())
         self._process.setStandardErrorFile(QProcess.nullDevice())
-        if videos and sys.platform != "win32":
-            environment = QProcessEnvironment.systemEnvironment()
-            environment.insert("SDL_VIDEO_DRIVER", "offscreen")
+        if (videos or is_frozen()) and sys.platform != "win32":
+            environment = clean_process_env()
+            if videos:
+                environment.insert("SDL_VIDEO_DRIVER", "offscreen")
             self._process.setProcessEnvironment(environment)
         self._process.setWorkingDirectory(os.path.dirname(exe))
         self._process.finished.connect(self._finished)

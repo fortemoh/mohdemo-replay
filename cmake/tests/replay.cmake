@@ -11,7 +11,7 @@ endif()
 if(NOT PYTHON3_PROGRAM OR NO_PYSIDE6)
     message(STATUS "Not testing the replay app: python3 with PySide6 not found")
 else()
-    foreach(name jobs tool game recorder videos window)
+    foreach(name runtime jobs tool game recorder videos window)
         add_test(NAME test_replay_${name}
             COMMAND ${PYTHON3_PROGRAM} -m unittest replay.tests.test_${name}
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})

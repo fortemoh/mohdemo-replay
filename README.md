@@ -2,7 +2,11 @@
   <img src="docs/assets/logo/mohreloaded.svg" alt="Medal of Honor Reloaded" width="460">
 </p>
 
-# MoH Reloaded: native Vulkan
+# MoH Demo Replay (built on MoH Reloaded: native Vulkan)
+
+> [!TIP]
+> **Looking for MoH Demo Replay?** Browse Allied Assault demos (`.dm3`, `.dm_8`), filter frags, and record MP4 videos with zero setup.
+> Download the **Windows Installer** or **Linux AppImage** on the [Releases page](https://github.com/fortemoh/mohdemo-replay/releases/latest) — everything (engine, `mohdemo`, FFmpeg) is already bundled. See [`replay/README.md`](replay/README.md) for the quick-start guide.
 
 **MoH Reloaded** (Medal of Honor Reloaded) brings [OpenMoHAA](https://github.com/openmoh/openmohaa) natively to modern hardware. This is its `vulkan` branch: OpenMoHAA with a Vulkan renderer of its own, for 64-bit Linux and Windows. It plays Medal of Honor: Allied Assault (MoHAA), Spearhead and Breakthrough with your retail game data, on existing MOHAA and OpenMoHAA servers.
 
