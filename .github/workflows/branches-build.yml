@@ -21,54 +21,6 @@ jobs:
    with:
       environment: 'testing'
 
-  # Initially create a release with 1 job
-  # so multiple files can be uploaded at the same time afterwards
-  create-release:
-    if: github.event_name != 'pull_request' && github.ref_name == 'main'
-    runs-on: ubuntu-24.04
-    environment: 'testing'
-    needs: [build-all]
-
-    steps:
-    - name: Release
-      uses: softprops/action-gh-release@v2.3.2
-      with:
-        prerelease: true
-        name: '${{github.ref_name}}-${{github.sha}}'
-        tag_name: 'dev'
-
-  deploy-release:
-    if: github.event_name != 'pull_request' && github.ref_name == 'main'
-    strategy:
-      matrix:
-        target_os: [
-          'linux-amd64',
-          'windows-x64',
-        ]
-
-    runs-on: ubuntu-24.04
-    environment: 'testing'
-    needs: [create-release]
-
-    env:
-      RELEASE_NAME: ${{github.event.repository.name}}-dev-${{matrix.target_os}}
-
-    steps:
-    - uses: actions/download-artifact@v4
-      with:
-        name: 'out-${{matrix.target_os}}'
-        path: ${{github.workspace}}/${{matrix.target_os}}
-
-    - name: Zip
-      working-directory: '${{github.workspace}}/${{matrix.target_os}}'
-      run: zip -9 -r "../${{env.RELEASE_NAME}}.zip" ./
-
-    - name: Release
-      uses: softprops/action-gh-release@v2.3.2
-      with:
-        tag_name: 'dev'
-        files: ${{github.workspace}}/${{env.RELEASE_NAME}}.zip
-
   ##########################
   # The release of cmake/identity.cmake's version (v1.0.0, then v1.0.1 once the code says 1.0.1 and its release is
   # published, tags-publish-release.yml): only a run by hand on vulkan (gh workflow run branches-build.yml --ref
