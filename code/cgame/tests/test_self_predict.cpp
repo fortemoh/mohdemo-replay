@@ -593,8 +593,8 @@ static Metrics Measure(const World &w, int t0, float decayMs = 100.0f, int proto
     cgs.evenMoves = (qboolean)g_uneven;
 
     static snapshot_t snap, next;
-    snap    = {};
-    next    = {};
+    memset(&snap, 0, sizeof(snap));
+    memset(&next, 0, sizeof(next));
     snap.ps = w.snaps[0].ps;
     cg.snap = &snap;
 
@@ -939,7 +939,7 @@ int main()
         g_world = &w;
         memset(&cg, 0, sizeof(cg));
         static snapshot_t snap;
-        snap    = {};
+        memset(&snap, 0, sizeof(snap));
         snap.ps = w.snaps[0].ps;
         cg.snap = &snap;
 

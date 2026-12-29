@@ -157,7 +157,8 @@ class Tool(QObject):
 
     def _start(self) -> None:
         self._process.start(self._program, ["serve"])
-        self._open()
+        if self.running:
+            self._open()
 
     def _open(self) -> None:
         self._request(lambda answer: "error" in answer or self._opened(answer["demos"]), "open", self._folder)
@@ -166,6 +167,9 @@ class Tool(QObject):
         """reply gets the answer, or {"error"}, in the order of the requests."""
         if not self.running:
             self._start()
+            if not self.running:
+                reply({"error": f"The demo tool quit: {self._process.errorString()}"})
+                return
         self._last_id += 1
         self._replies[str(self._last_id)] = reply
         line = "\t".join(re.sub(r"[\t\r\n]", " ", value) for value in (request, str(self._last_id), *values))
