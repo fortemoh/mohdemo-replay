@@ -32,4 +32,6 @@ cvar_t *com_protocol = [] {
     protocol.integer = PROTOCOL_MOH;
     return &protocol;
 }();
-extern "C" cvar_t *cl_shownet = &shownet;
+extern "C" {
+cvar_t *cl_shownet = &shownet;
+}

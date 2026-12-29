@@ -244,9 +244,13 @@ static void TestWatches()
     demo.WriteSnapshots(10);
     demo.ps.net_pm_flags = CPT_DenormalizePlayerStateFlags(PMF_SPECTATING);
     demo.WriteSnapshots(10);
+    // Reloaded server-side first-person follow (SVF_VIEWCLIENT): spectating without camera view, ps.clientNum == followed
+    demo.ps.clientNum              = MATE;
+    demo.ps.stats[STAT_INFOCLIENT] = MATE;
+    demo.WriteSnapshots(10);
 
     const DemoIndex index = Index(demo.data);
-    CHECK_EQUAL(index.watches.size(), 3u);
+    CHECK_EQUAL(index.watches.size(), 4u);
     CHECK_EQUAL(Name(index, index.watches[0].player), "Rec/0");
     CHECK(!index.watches[0].followed);
     CHECK_EQUAL(Name(index, index.watches[1].player), "Foe/2");
@@ -254,6 +258,8 @@ static void TestWatches()
     CHECK_EQUAL(index.watches[1].time, 400 * DemoWriter::FRAME);
     CHECK_EQUAL(Name(index, index.watches[2].player), "/-1");
     CHECK(!index.watches[2].followed);
+    CHECK_EQUAL(Name(index, index.watches[3].player), "Mate/1");
+    CHECK(index.watches[3].followed);
 }
 
 static void TestShots()

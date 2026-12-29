@@ -472,7 +472,7 @@ void CG_DemoView_Camera(void)
         vh = made.behindViewHeight;
     }
     eye[2] += vh;
-    if (cg.camera_fov < 60 && ps->stats[STAT_INFOCLIENT_HEALTH] == DEMO_NO_HEALTH) {
+    if (cg.camera_fov < cg_fov->value - 0.5f && ps->stats[STAT_INFOCLIENT_HEALTH] == DEMO_NO_HEALTH) {
         CG_DemoAim_Behind(client, eye, cg.camera_angles);
     }
 

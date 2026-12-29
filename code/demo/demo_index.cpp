@@ -519,8 +519,15 @@ int DemoReader::ShownBy(const playerState_t& ps) const
     if (flags & PMF_CAMERA_VIEW) {
         return IsClient(ps.stats[STAT_INFOCLIENT]) ? ps.stats[STAT_INFOCLIENT] : -1;
     }
+    if (flags & PMF_SPECTATING) {
+        // Reloaded server-side first-person follow (SVF_VIEWCLIENT); stock servers can leave unspawned spectators at 0
+        if (ps.clientNum != clientNum && IsClient(ps.clientNum) && ps.clientNum == ps.stats[STAT_INFOCLIENT]) {
+            return ps.clientNum;
+        }
+        return -1;
+    }
 
-    return flags & PMF_SPECTATING ? -1 : clientNum;
+    return clientNum;
 }
 
 void DemoReader::AdvanceTime(int serverTime)
@@ -629,7 +636,8 @@ void DemoReader::ReadChanges()
 
     if (!last || last->shown != next.shown) {
         const int  shown    = next.shown;
-        const bool followed = shown >= 0 && CPT_NormalizePlayerStateFlags(next.ps.net_pm_flags) & PMF_CAMERA_VIEW;
+        const bool followed = shown >= 0
+            && (CPT_NormalizePlayerStateFlags(next.ps.net_pm_flags) & (PMF_CAMERA_VIEW | PMF_SPECTATING)) != 0;
 
         index.watches.push_back({
             now, {shown, NameId(roster.Identity(shown, roster.Name(shown)))},
