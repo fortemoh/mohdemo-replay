@@ -146,7 +146,9 @@ class WindowTest(Case):
         dialog.numbers.setChecked(True)
         dialog.pattern.setText("{player} {demo}")
         dialog.unshown_camera.setCurrentIndex(1)
-        dialog.viewmodel.setCurrentIndex(dialog.viewmodel.findData("none"))
+        self.assertEqual(dialog.viewmodel.current(), "full")
+        dialog.viewmodel.buttons["none"].click()
+        self.assertEqual(dialog.viewmodel.current(), "none")
         dialog.accept()
         self.done()
         job, = window.videos.jobs

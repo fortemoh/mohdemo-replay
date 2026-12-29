@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 from .jobs import WEAPONS
 from .settings import Settings
 from .tool import Filter, Listing
-from .widgets import NamesField, StayOpenMenu, choice, heading, icon, names_in, on_click, row
+from .widgets import TOGGLE_STYLE, NamesField, StayOpenMenu, choice, heading, icon, names_in, on_click, row
 
 WEAPON_TIPS = {"sniper": "Springfield and KAR98 sniper", "rifle": "M1 Garand and KAR98", "smg": "Thompson and MP40",
                "mg": "StG 44 and BAR, the game's machine guns", "pistol": "Colt 45, P38 and the silenced pistol",
@@ -18,11 +18,6 @@ SOURCES = {"recorder": ("Recorder", "The recorder's own frags, while they play")
            "followed": ("Specced", "The frags of the players the recorder spectated, while they followed them"),
            "unshown": ("Unspecced", "The frags made while the demo shows someone else, filmed from the fragger: when "
                                     "the demo has them for 3 s before, and their victim")}
-TOGGLE_STYLE = """
-QPushButton { padding: 5px 10px; border: 1px solid palette(mid); }
-QPushButton:hover { border-color: palette(highlight); }
-QPushButton:checked { background: palette(highlight); color: palette(highlighted-text); }
-"""
 
 
 class FilterBar(QWidget):

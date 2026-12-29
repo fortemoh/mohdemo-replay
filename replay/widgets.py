@@ -7,13 +7,18 @@ from collections.abc import Callable
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
-    QPushButton, QStyle, QWidget, QWidgetAction,
+    QApplication, QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+    QMenu, QPushButton, QStyle, QWidget, QWidgetAction,
 )
 
 from .tool import Tally
 
 RED = "#da4453"
+TOGGLE_STYLE = """
+QPushButton { padding: 5px 10px; border: 1px solid palette(mid); }
+QPushButton:hover { border-color: palette(highlight); }
+QPushButton:checked { background: palette(highlight); color: palette(highlighted-text); }
+"""
 
 
 def icon(name: str, fallback: QStyle.StandardPixmap) -> QIcon:
@@ -73,6 +78,33 @@ def choice(options: dict, chosen) -> QComboBox:
         menu.addItem(label, value)
     menu.setCurrentIndex(max(0, menu.findData(chosen)))
     return menu
+
+
+class Switch(QWidget):
+    """One choice from {value: label}, shown as toggle buttons side by side."""
+
+    def __init__(self, options: dict, chosen, tips: dict | None = None):
+        super().__init__()
+        self._group = QButtonGroup(self)
+        self._group.setExclusive(True)
+        self.buttons: dict = {}
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        for value, label in options.items():
+            button = QPushButton(label, checkable=True, autoDefault=False, styleSheet=TOGGLE_STYLE,
+                                 toolTip=(tips or {}).get(value, ""))
+            self.buttons[value] = button
+            self._group.addButton(button)
+            layout.addWidget(button)
+        self.buttons.get(chosen, next(iter(self.buttons.values()))).setChecked(True)
+
+    def current(self):
+        return next(value for value, button in self.buttons.items() if button.isChecked())
+
+    def set_current(self, value) -> None:
+        if value in self.buttons:
+            self.buttons[value].setChecked(True)
 
 
 class PathField(QWidget):
