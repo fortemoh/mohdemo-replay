@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "demo_index.h"
 #include "demo_json.h"
 #include "demo_query.h"
+#include "demo_win.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -48,18 +49,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <vector>
 
 #ifdef _WIN32
-#    ifndef WIN32_LEAN_AND_MEAN
-#        define WIN32_LEAN_AND_MEAN
-#    endif
-#    ifndef NOMINMAX
-#        define NOMINMAX
-#    endif
 #    include <condition_variable>
 #    include <deque>
 #    include <fcntl.h>
 #    include <io.h>
 #    include <mutex>
-#    include <windows.h>
 #    include <shellapi.h>
 #else
 #    include <poll.h>
@@ -71,91 +65,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #endif
 
 namespace fs = std::filesystem;
-
-#ifdef _WIN32
-static std::wstring Utf8ToWide(const std::string& text)
-{
-    if (text.empty()) {
-        return {};
-    }
-    const int len = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), NULL, 0);
-    if (len <= 0) {
-        return {};
-    }
-    std::wstring wide(len, L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), &wide[0], len);
-    return wide;
-}
-
-static std::string WideToUtf8(const std::wstring& wide)
-{
-    if (wide.empty()) {
-        return {};
-    }
-    const int len = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), NULL, 0, NULL, NULL);
-    if (len <= 0) {
-        return {};
-    }
-    std::string text(len, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), &text[0], len, NULL, NULL);
-    return text;
-}
-
-static fs::path PathFromUtf8(const std::string& text)
-{
-    return fs::path(Utf8ToWide(text));
-}
-
-static std::string PathToUtf8(const fs::path& path)
-{
-    return WideToUtf8(path.wstring());
-}
-
-static std::string RelativeToUtf8(const fs::path& path)
-{
-    return WideToUtf8(path.generic_wstring());
-}
-
-static std::wstring QuoteWinArg(const std::wstring& arg)
-{
-    if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
-        return arg;
-    }
-    std::wstring out = L"\"";
-    size_t       slashes = 0;
-    for (wchar_t ch : arg) {
-        if (ch == L'\\') {
-            slashes++;
-        } else if (ch == L'"') {
-            out.append(slashes * 2 + 1, L'\\');
-            out.push_back(L'"');
-            slashes = 0;
-        } else {
-            out.append(slashes, L'\\');
-            out.push_back(ch);
-            slashes = 0;
-        }
-    }
-    out.append(slashes * 2, L'\\');
-    out.push_back(L'"');
-    return out;
-}
-#else
-static fs::path PathFromUtf8(const std::string& text)
-{
-    return fs::path(text);
-}
-
-static std::string PathToUtf8(const fs::path& path)
-{
-    return path.string();
-}
-
-static std::string RelativeToUtf8(const fs::path& path)
-{
-    return path.string();
-}
-#endif
 
 static std::string Player(const DemoIndex& index, const DemoPlayer& player)
 {
@@ -249,7 +158,7 @@ static int PrintIndexes(const std::vector<std::string>& paths)
 
     for (const std::string& path : paths) {
         try {
-            puts(IndexJson(path, ReadDemo(PathFromUtf8(path))).c_str());
+            puts(IndexJson(path, ReadDemo(Demo_PathFromUtf8(path))).c_str());
         } catch (const std::exception& error) {
             fprintf(stderr, "%s: %s\n", path.c_str(), error.what());
             failed++;
@@ -267,7 +176,7 @@ static int PackOneDemo(const std::string& path)
     int         status = 0;
 
     try {
-        result = Demo_PackIndex(ReadDemo(PathFromUtf8(path)));
+        result = Demo_PackIndex(ReadDemo(Demo_PathFromUtf8(path)));
     } catch (const std::exception& error) {
         result = error.what();
         status = 1;
@@ -403,7 +312,7 @@ static std::optional<DemoStamp> FindStamp(const fs::path& path)
 
 static bool IsDemo(const fs::path& path)
 {
-    const std::string extension = PathToUtf8(path.extension());
+    const std::string extension = Demo_PathToUtf8(path.extension());
 
     return !Q_stricmp(extension.c_str(), ".dm3") || !Q_stricmp(extension.c_str(), ".dm_8");
 }
@@ -422,7 +331,7 @@ static std::vector<DemoFile> FindDemos(const fs::path& folder)
             }
         } else if (IsDemo(it->path())) {
             if (const std::optional<DemoStamp> stamp = FindStamp(it->path())) {
-                demos.push_back({RelativeToUtf8(it->path().lexically_relative(folder)), *stamp});
+                demos.push_back({Demo_RelativeToUtf8(it->path().lexically_relative(folder)), *stamp});
             }
         }
     }
@@ -437,7 +346,7 @@ static std::vector<DemoFile> FindDemos(const fs::path& folder)
 
 void Server::Open(JsonObject& answer, const std::string& path)
 {
-    const fs::path dir = PathFromUtf8(path);
+    const fs::path dir = Demo_PathFromUtf8(path);
     if (!fs::is_directory(dir)) {
         throw std::runtime_error(path + " isn't a folder");
     }
@@ -450,7 +359,7 @@ void Server::Open(JsonObject& answer, const std::string& path)
         demos.rbegin(),
         demos.rend(),
         std::back_inserter(waiting),
-        [&](const DemoFile& demo) { return !cache.Find(PathToUtf8(folder / PathFromUtf8(demo.path)), demo.stamp); }
+        [&](const DemoFile& demo) { return !cache.Find(Demo_PathToUtf8(folder / Demo_PathFromUtf8(demo.path)), demo.stamp); }
     );
     done = demos.size() - waiting.size();
     answer.Number("demos", static_cast<int64_t>(demos.size()));
@@ -462,7 +371,7 @@ void Server::Query(JsonObject& answer, const DemoQuery& query) const
 
     for (const DemoFile& demo : demos) {
         entries.push_back(
-            {demo.path, demo.stamp.mtime / 1000000000, cache.Find(PathToUtf8(folder / PathFromUtf8(demo.path)), demo.stamp)}
+            {demo.path, demo.stamp.mtime / 1000000000, cache.Find(Demo_PathToUtf8(folder / Demo_PathFromUtf8(demo.path)), demo.stamp)}
         );
     }
     Demo_AnswerQuery(answer, entries, query);
@@ -470,9 +379,9 @@ void Server::Query(JsonObject& answer, const DemoQuery& query) const
 
 void Server::Clips(JsonObject& answer, const std::string& path, const DemoFilter& filter) const
 {
-    const fs::path                 full   = folder / PathFromUtf8(path);
+    const fs::path                 full   = folder / Demo_PathFromUtf8(path);
     const std::optional<DemoStamp> stamp  = FindStamp(full);
-    const std::string *const       packed = stamp ? cache.Find(PathToUtf8(full), *stamp) : nullptr;
+    const std::string *const       packed = stamp ? cache.Find(Demo_PathToUtf8(full), *stamp) : nullptr;
 
     if (!packed) {
         throw std::runtime_error(path + " isn't indexed");
@@ -539,7 +448,7 @@ void Server::RecordJob(const DemoFile& demo, const std::string& result, std::str
 {
     if (error.empty()) {
         try {
-            cache.Add(PathToUtf8(folder / PathFromUtf8(demo.path)), demo.stamp, result);
+            cache.Add(Demo_PathToUtf8(folder / Demo_PathFromUtf8(demo.path)), demo.stamp, result);
         } catch (const std::system_error& unwritten) {
             error = std::string("Its index can't be kept: ") + unwritten.what();
         }
@@ -562,7 +471,7 @@ void Server::StartJobs()
 
     while (!waiting.empty() && activeJobs.size() < most) {
         const DemoFile demo     = waiting.back();
-        const fs::path fullPath = folder / PathFromUtf8(demo.path);
+        const fs::path fullPath = folder / Demo_PathFromUtf8(demo.path);
 
         SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, TRUE};
         HANDLE              readEnd = INVALID_HANDLE_VALUE, writeEnd = INVALID_HANDLE_VALUE;
@@ -575,7 +484,7 @@ void Server::StartJobs()
             L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL
         );
 
-        std::wstring cmd = QuoteWinArg(selfExe) + L" _pack " + QuoteWinArg(fullPath.wstring());
+        std::wstring cmd = Demo_QuoteWinArg(selfExe) + L" _pack " + Demo_QuoteWinArg(fullPath.wstring());
         std::vector<wchar_t> mutableCmd(cmd.begin(), cmd.end());
         mutableCmd.push_back(L'\0');
 
@@ -935,7 +844,7 @@ int main(int argc, char **argv)
     LPWSTR  *wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
     if (wargv) {
         for (int i = 0; i < wargc; i++) {
-            args.push_back(WideToUtf8(wargv[i]));
+            args.push_back(Demo_WideToUtf8(wargv[i]));
         }
         LocalFree(wargv);
     } else
@@ -958,10 +867,10 @@ int main(int argc, char **argv)
 #endif
     if (command == "serve" && args.size() <= 3) {
         try {
-            const fs::path cache = args.size() > 2 ? PathFromUtf8(args[2]) : DefaultCache();
+            const fs::path cache = args.size() > 2 ? Demo_PathFromUtf8(args[2]) : DefaultCache();
 
             fs::create_directories(fs::absolute(cache).parent_path());
-            Server(PathToUtf8(cache)).Run();
+            Server(Demo_PathToUtf8(cache)).Run();
             return 0;
         } catch (const std::exception& error) {
             fprintf(stderr, "%s\n", error.what());

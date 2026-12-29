@@ -23,21 +23,14 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // demo_cache.cpp: the indexes the tool made, kept in a file
 
 #include "demo_cache.h"
+#include "demo_win.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <system_error>
 
-#ifdef _WIN32
-#    ifndef WIN32_LEAN_AND_MEAN
-#        define WIN32_LEAN_AND_MEAN
-#    endif
-#    ifndef NOMINMAX
-#        define NOMINMAX
-#    endif
-#    include <windows.h>
-#else
+#ifndef _WIN32
 #    include <fcntl.h>
 #    include <sys/file.h>
 #    include <unistd.h>
@@ -245,20 +238,6 @@ static uint64_t Checksum(const std::string& data)
 
 #ifdef _WIN32
 
-static std::wstring Utf8ToWide(const std::string& text)
-{
-    if (text.empty()) {
-        return {};
-    }
-    const int len = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), NULL, 0);
-    if (len <= 0) {
-        return {};
-    }
-    std::wstring wide(len, L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), &wide[0], len);
-    return wide;
-}
-
 static void Check(bool ok, const std::string& path)
 {
     if (!ok) {
@@ -290,7 +269,7 @@ private:
 static void *OpenCacheFile(const std::string& path)
 {
     HANDLE file = CreateFileW(
-        Utf8ToWide(path).c_str(),
+        Demo_Utf8ToWide(path).c_str(),
         GENERIC_READ | GENERIC_WRITE,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         NULL,

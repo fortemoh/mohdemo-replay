@@ -160,7 +160,6 @@ namespace
         void AddShot(const vec3_t start, const vec3_t end, bool canBeScoped);
         void SetHit(DemoShot& shot) const;
         void SetAim(DemoShot& shot, int which, const Snapshot& snapshot) const;
-        bool HasScopedGun(int client) const;
 
         Snapshot *FindSnapshot(unsigned number);
         int       ShownBy(const playerState_t& ps) const;
@@ -991,7 +990,7 @@ void DemoReader::AddShot(const vec3_t start, const vec3_t end, bool canBeScoped)
     }
 
     shot.time      = last->time;
-    shot.scopedGun = canBeScoped && HasScopedGun(shot.client);
+    shot.scopedGun = canBeScoped && players[shot.client].hasScopedGun;
     VectorCopy(start, shot.start);
     VectorCopy(end, shot.end);
     SetHit(shot);
@@ -1026,25 +1025,6 @@ void DemoReader::AddShot(const vec3_t start, const vec3_t end, bool canBeScoped)
     }
     shooter.shotTime = shot.time;
     index.shots.push_back(shot);
-}
-
-bool DemoReader::HasScopedGun(int client) const
-{
-    bool sawWeapon = false;
-
-    for (const entityState_t& entity : last->entities) {
-        if (entity.parent != client || entity.modelindex <= 0 || entity.modelindex >= MAX_MODELS) {
-            continue;
-        }
-        const char *model = configstrings[CS_MODELS + entity.modelindex].c_str();
-        if (Q_stristr(model, "sniper") || Q_stristr(model, "springfield")) {
-            return true;
-        }
-        if (!Q_stricmpn(model, "models/weapons/", 15)) {
-            sawWeapon = true;
-        }
-    }
-    return !sawWeapon && IsClient(client) && players[client].hasScopedGun;
 }
 
 // The player a shot goes nearest to on its way, or a little past its end for one

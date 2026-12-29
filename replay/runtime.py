@@ -6,7 +6,7 @@ import shutil
 import sys
 from collections.abc import Iterable
 
-from PySide6.QtCore import QProcessEnvironment
+from PySide6.QtCore import QProcess, QProcessEnvironment
 
 from .settings import Settings
 
@@ -80,6 +80,15 @@ def clean_process_env(env: QProcessEnvironment | None = None, *,
         else:
             result.remove("LD_LIBRARY_PATH")
     return result
+
+
+def configure_child_env(process: QProcess, **extra: str) -> None:
+    """Sets a clean child environment when frozen on Linux or when extra vars are needed."""
+    if sys.platform != "win32" and (is_frozen() or extra):
+        env = clean_process_env()
+        for key, value in extra.items():
+            env.insert(key, value)
+        process.setProcessEnvironment(env)
 
 
 def _find_entry(folder: str, name: str) -> str:

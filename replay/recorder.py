@@ -1,7 +1,6 @@
 """Records one job: its clips, demo after demo in one game, then joins the parts."""
 
 import os
-import sys
 import tempfile
 import time
 
@@ -9,7 +8,7 @@ from PySide6.QtCore import QElapsedTimer, QObject, QProcess, QTimer, Signal
 
 from .game import Game, State, look_cvars, video_cvars
 from .jobs import Job, Part, Status, free_path, write_clip_list
-from .runtime import clean_process_env, is_frozen
+from .runtime import configure_child_env
 from .text import about, count, demo_name
 
 PARTS_LIST = "parts.txt"
@@ -199,7 +198,8 @@ class Recorder(QObject):
     def _hung(self) -> None:
         """Unless FFmpeg still writes: the game waits for it at the end of a long video."""
         self._watchdog.start()
-        written = max((os.stat(file).st_mtime for file in os.scandir(self.job.folder)), default=0)
+        with os.scandir(self.job.folder) as entries:
+            written = max((entry.stat().st_mtime for entry in entries), default=0)
         if time.time() - written > self._watchdog.interval() / 1000:
             self._game.kill("The game stopped responding")
 
@@ -240,8 +240,7 @@ class Recorder(QObject):
             self._finish(Status.FAILED, f"Can't write in {job.folder}: {error.strerror}")
             return
         self._joiner = QProcess(self)
-        if is_frozen() and sys.platform != "win32":
-            self._joiner.setProcessEnvironment(clean_process_env())
+        configure_child_env(self._joiner)
         self._joiner.setWorkingDirectory(job.folder)
         self._joiner.readyReadStandardOutput.connect(self._show_joining)
         self._joiner.finished.connect(self._joined)

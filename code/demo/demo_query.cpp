@@ -163,19 +163,6 @@ static NameCounts NamesCounted(const DemoIndex& index, const std::vector<int>& c
     return named;
 }
 
-static std::string InfoValue(const std::string& info, const std::string& key)
-{
-    const std::string start = "\\" + key + "\\";
-    const size_t      at    = info.find(start);
-
-    if (at == info.npos) {
-        return "";
-    }
-
-    const size_t begin = at + start.size();
-    return info.substr(begin, info.find('\\', begin) - begin);
-}
-
 // the most first
 static void Rank(NameCounts& counts)
 {
@@ -341,7 +328,7 @@ static Finding FindInDemo(const DemoEntry& demo, const DemoQuery& query)
                        .Text("recorder", finding.recorder)
                        .Json("levels", JsonList(index.levels, map))
                        .Text("rules", rules)
-                       .Text("server", InfoValue(index.serverInfo, "sv_hostname"))
+                       .Text("server", Info_ValueForKey(index.serverInfo.c_str(), "sv_hostname"))
                        .Number("frags", static_cast<int64_t>(frags.size()))
                        .Number("length", length)
                        .Json("players", NamesJson(players))

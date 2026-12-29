@@ -357,21 +357,23 @@ int CL_DemoFrame(int msec)
 
 void CL_DemoMessage(void)
 {
-    static playerState_t last; // when its view model's animation began
+    static int           lastAnim, lastChanged, lastClient; // when the view model's animation began
     static int           time;
     const playerState_t& ps = cl.snap.ps;
 
     if (!cl.snap.valid || (cl.snap.snapFlags & SNAPFLAG_NOT_ACTIVE)) {
         return;
     }
-    if (!demo.startTime || ps.iViewModelAnim != last.iViewModelAnim
-        || ps.iViewModelAnimChanged != last.iViewModelAnimChanged || ps.clientNum != last.clientNum) {
+    if (!demo.startTime || ps.iViewModelAnim != lastAnim
+        || ps.iViewModelAnimChanged != lastChanged || ps.clientNum != lastClient) {
         time = cl.snap.serverTime;
     }
     if (!demo.startTime) {
         demo.startTime = cl.snap.serverTime;
     }
-    last = ps;
+    lastAnim    = ps.iViewModelAnim;
+    lastChanged = ps.iViewModelAnimChanged;
+    lastClient  = ps.clientNum;
 
     demo.gunTimes[cl.snap.messageNum & PACKET_MASK] = time;
 }

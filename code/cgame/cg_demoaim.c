@@ -92,16 +92,20 @@ void CG_DemoAim_Init(void)
     memset(&aim, 0, sizeof(aim));
 }
 
-// where a shot went through its victim (or ended), both at shot time and where that victim is drawn now
+// where a shot went through its victim (or ended), both at shot time (optional) and where that victim is drawn now
 static void CG_DemoShotTarget(const demoShotInfo_t *shot, vec3_t target, vec3_t drawn)
 {
-    VectorCopy(shot->hitClient >= 0 ? shot->point : shot->end, target);
-    VectorCopy(target, drawn);
+    const float *at = shot->hitClient >= 0 ? shot->point : shot->end;
+
+    if (target) {
+        VectorCopy(at, target);
+    }
+    VectorCopy(at, drawn);
     if (shot->hitClient >= 0 && shot->hitClient < MAX_CLIENTS && cg_entities[shot->hitClient].currentValid) {
         CG_CalcEntityLerpPositions(&cg_entities[shot->hitClient]);
         VectorAdd(cg_entities[shot->hitClient].lerpOrigin, shot->hit, drawn);
-        if (Distance(drawn, target) > SHOT_NEAR) {
-            VectorCopy(target, drawn);
+        if (Distance(drawn, at) > SHOT_NEAR) {
+            VectorCopy(at, drawn);
         }
     }
 }
@@ -489,12 +493,7 @@ void CG_DemoAim_Behind(int client, const vec3_t eye, vec3_t angles)
         if (!shot->scopeTime || shot->scopeTime > cg.time) {
             continue;
         }
-        {
-            vec3_t drawn;
-
-            CG_DemoShotTarget(shot, target, drawn);
-            VectorCopy(drawn, target);
-        }
+        CG_DemoShotTarget(shot, NULL, target);
         VectorSubtract(target, eye, dir);
         if (VectorLength(dir) < SHOT_NEAR) {
             return;

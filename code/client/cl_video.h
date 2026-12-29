@@ -24,9 +24,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #pragma once
 
-#include <string>
-
 #ifdef BUILD_DEMO_REPLAY
+
+#include <string>
 
 void CL_VideoInit(void);
 
@@ -53,16 +53,8 @@ void CL_VideoWriteFrame(const unsigned char *pixels, int size);
 
 #include "../qcommon/qcommon.h"
 
-static inline void        CL_VideoInit(void) {}
-static inline std::string CL_VideoStart(const char *name) { (void)name; return {}; }
-static inline std::string CL_VideoStop(void) { return {}; }
-static inline const char *CL_VideoFile(void) { return ""; }
-static inline bool        CL_VideoFailed(void) { return false; }
-static inline int         CL_VideoFrames(void) { return 0; }
-static inline int         CL_VideoFrameMsec(void) { return 0; }
-static inline float       CL_VideoRenderFraction(void) { return Com_RenderTimeFraction(); }
-static inline void        CL_VideoTakeFrame(void) {}
-static inline void        CL_VideoTakeSound(void) {}
-static inline void        CL_VideoWriteFrame(const unsigned char *pixels, int size) { (void)pixels; (void)size; }
+static inline float CL_VideoRenderFraction(void) { return Com_RenderTimeFraction(); }
+static inline void  CL_VideoTakeSound(void) {}
+static inline void  CL_VideoWriteFrame(const unsigned char *pixels, int size) { (void)pixels; (void)size; }
 
 #endif // BUILD_DEMO_REPLAY

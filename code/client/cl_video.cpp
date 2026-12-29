@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "client.h"
 #include "cl_video.h"
 #include "omaha/snd_renderer.h"
+#include "../demo/demo_win.h"
 
 #include <algorithm>
 #include <atomic>
@@ -42,15 +43,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <sstream>
 #include <vector>
 
-#ifdef _WIN32
-#    ifndef WIN32_LEAN_AND_MEAN
-#        define WIN32_LEAN_AND_MEAN
-#    endif
-#    ifndef NOMINMAX
-#        define NOMINMAX
-#    endif
-#    include <windows.h>
-#else
+#ifndef _WIN32
 #    include <fcntl.h>
 #    include <signal.h>
 #    include <spawn.h>
@@ -76,6 +69,7 @@ static struct {
     bool              taking;  // the frame being drawn
     std::atomic<int>  written; // frames, by the readback thread
     std::atomic<bool> failed;
+    std::vector<float> soundBuf;
 #ifdef _WIN32
     HANDLE            pipe;
     HANDLE            ffmpeg;
@@ -121,28 +115,24 @@ static void CL_VideoAddOptions(std::vector<std::string>& args, const cvar_t *opt
     }
 }
 
+static void CL_VideoRemoveFile(const std::string& path)
+{
+    std::error_code ec;
+
+    std::filesystem::remove(Demo_PathFromUtf8(path), ec);
+}
+
+static std::string CL_VideoRenameFile(const std::string& from, const std::string& to)
+{
+    std::error_code ec;
+
+    std::filesystem::rename(Demo_PathFromUtf8(from), Demo_PathFromUtf8(to), ec);
+    return ec ? ec.message() : "";
+}
+
 #ifdef _WIN32
 
 using VideoInput = HANDLE;
-
-static std::wstring CL_VideoWide(const std::string& text)
-{
-    if (text.empty()) {
-        return {};
-    }
-    int  len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), (int)text.size(), NULL, 0);
-    UINT cp  = CP_UTF8;
-    if (len <= 0) {
-        cp  = CP_ACP;
-        len = MultiByteToWideChar(cp, 0, text.data(), (int)text.size(), NULL, 0);
-    }
-    if (len <= 0) {
-        return {};
-    }
-    std::wstring wide(len, L'\0');
-    MultiByteToWideChar(cp, cp == CP_UTF8 ? MB_ERR_INVALID_CHARS : 0, text.data(), (int)text.size(), &wide[0], len);
-    return wide;
-}
 
 static std::string CL_VideoWinError(DWORD err)
 {
@@ -159,31 +149,6 @@ static std::string CL_VideoWinError(DWORD err)
         result.pop_back();
     }
     return result;
-}
-
-static std::wstring CL_VideoQuoteArg(const std::wstring& arg)
-{
-    if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
-        return arg;
-    }
-    std::wstring out     = L"\"";
-    size_t       slashes = 0;
-    for (wchar_t ch : arg) {
-        if (ch == L'\\') {
-            slashes++;
-        } else if (ch == L'"') {
-            out.append(slashes * 2 + 1, L'\\');
-            out.push_back(L'"');
-            slashes = 0;
-        } else {
-            out.append(slashes, L'\\');
-            out.push_back(ch);
-            slashes = 0;
-        }
-    }
-    out.append(slashes * 2, L'\\');
-    out.push_back(L'"');
-    return out;
 }
 
 static HANDLE CL_VideoTempFile(void)
@@ -213,18 +178,6 @@ static std::string CL_VideoOpenTemps(void)
         return va("Couldn't make a temporary file: %s", CL_VideoWinError(GetLastError()).c_str());
     }
     return "";
-}
-
-static void CL_VideoRemoveFile(const std::string& path)
-{
-    DeleteFileW(CL_VideoWide(path).c_str());
-}
-
-static std::string CL_VideoRenameFile(const std::string& from, const std::string& to)
-{
-    return MoveFileExW(CL_VideoWide(from).c_str(), CL_VideoWide(to).c_str(), MOVEFILE_REPLACE_EXISTING)
-             ? ""
-             : CL_VideoWinError(GetLastError());
 }
 
 static std::string CL_VideoOpenEncoderPipe(VideoInput& readEnd)
@@ -267,14 +220,14 @@ static std::string CL_VideoOpenSoundInput(VideoInput& input)
 // runs FFmpeg reading input, which is closed here
 static std::string CL_VideoRun(const std::vector<std::string>& args, VideoInput input)
 {
-    std::wstring cmd = CL_VideoQuoteArg(CL_VideoWide(cl_videoFFmpeg->string));
+    std::wstring cmd = Demo_QuoteWinArg(Demo_Utf8ToWide(cl_videoFFmpeg->string));
     for (const char *arg : {"-y", "-nostdin", "-loglevel", "error"}) {
         cmd += L' ';
-        cmd += CL_VideoQuoteArg(CL_VideoWide(arg));
+        cmd += Demo_QuoteWinArg(Demo_Utf8ToWide(arg));
     }
     for (const std::string& arg : args) {
         cmd += L' ';
-        cmd += CL_VideoQuoteArg(CL_VideoWide(arg));
+        cmd += Demo_QuoteWinArg(Demo_Utf8ToWide(arg));
     }
 
     HANDLE msgDup = INVALID_HANDLE_VALUE;
@@ -371,6 +324,7 @@ static void CL_VideoClose(void)
         CloseHandle(video.messages);
         video.messages = INVALID_HANDLE_VALUE;
     }
+    video.soundBuf.clear();
     video.file.clear();
 }
 
@@ -387,16 +341,6 @@ static std::string CL_VideoOpenTemps(void)
         return va("Couldn't make a temporary file: %s", strerror(errno));
     }
     return "";
-}
-
-static void CL_VideoRemoveFile(const std::string& path)
-{
-    remove(path.c_str());
-}
-
-static std::string CL_VideoRenameFile(const std::string& from, const std::string& to)
-{
-    return rename(from.c_str(), to.c_str()) ? strerror(errno) : "";
 }
 
 static std::string CL_VideoOpenEncoderPipe(VideoInput& readEnd)
@@ -500,6 +444,7 @@ static void CL_VideoClose(void)
         fclose(video.messages);
         video.messages = NULL;
     }
+    video.soundBuf.clear();
     video.file.clear();
 }
 
@@ -670,11 +615,11 @@ void CL_VideoTakeSound(void)
     }
     video.taking = false;
     if (video.rate) {
-        const int64_t      length = CL_VideoLength(video.frames, video.rate) - CL_VideoLength(video.frames - 1, video.rate);
-        std::vector<float> samples(length * video.channels);
+        const int64_t length = CL_VideoLength(video.frames, video.rate) - CL_VideoLength(video.frames - 1, video.rate);
 
-        S_Omaha_Mix(samples.data(), (int)length);
-        CL_VideoWriteSoundBytes(samples.data(), samples.size() * sizeof(float));
+        video.soundBuf.resize(length * video.channels);
+        S_Omaha_Mix(video.soundBuf.data(), (int)length);
+        CL_VideoWriteSoundBytes(video.soundBuf.data(), video.soundBuf.size() * sizeof(float));
     }
 }
 
