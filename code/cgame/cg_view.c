@@ -695,15 +695,6 @@ static int CG_CalcViewValues(void)
 
     VectorCopy(ps->origin, cg.refdef.vieworg);
     VectorCopy(ps->viewangles, cg.refdefViewAngles);
-    if (cg.demoPlayback && cg.nextSnap && !cg.nextFrameTeleport
-        && !(ps->pm_flags & (PMF_CAMERA_VIEW | PMF_TURRET | PMF_INTERMISSION))) {
-        float smooth[2];
-
-        if (CG_DemoSmoothAngles(ps->clientNum, cg.snap->serverTime, cg.nextSnap->serverTime, cg.frameInterpolation, smooth)) {
-            ps->viewangles[0] = cg.refdefViewAngles[0] = smooth[0];
-            ps->viewangles[1] = cg.refdefViewAngles[1] = smooth[1];
-        }
-    }
 
     cg.refdefViewAngles[2] += ps->fLeanAngle * 0.1;
 

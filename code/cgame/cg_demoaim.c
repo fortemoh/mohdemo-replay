@@ -397,6 +397,15 @@ void CG_DemoAim(float kick[2])
         return;
     }
 
+    if (cg.nextSnap && !cg.nextFrameTeleport) {
+        float smooth[2];
+
+        if (CG_DemoSmoothAngles(ps->clientNum, cg.snap->serverTime, cg.nextSnap->serverTime, cg.frameInterpolation, smooth)) {
+            cg.predicted_player_state.viewangles[0] = cg.refdefViewAngles[0] = smooth[0];
+            cg.predicted_player_state.viewangles[1] = cg.refdefViewAngles[1] = smooth[1];
+        }
+    }
+
     aim.client   = ps->clientNum;
     aim.numShots = cgi.DemoShots(
         aim.client, cg.time - SHOTS_PAST, cg.time + SHOT_AHEAD + SHOT_BEFORE, aim.shots, MAX_SHOTS
