@@ -37,11 +37,6 @@ CODECS = {
     ),
 }
 
-# words a video can be flagged for, starred out of names and messages
-CENSOR_WORDS = ("nigger, nigga, nlgger, nlgga, negro, chink, gook, kike, wetback, beaner, paki, raghead, towelhead, "
-                "faggot, fag, dyke, tranny, gay, homo, nazi, hitler, heil, swastika, holocaust, auschwitz, kkk, jew, "
-                "retard")
-
 
 def parse_size(text: str) -> tuple[int, int] | None:
     """(width, height) from "1920x1080", None if it isn't a size."""
@@ -68,8 +63,6 @@ class Look:
     axis_skin: str = ""
     viewmodel: str = "full"
     force_models: bool = True
-    censor: bool = True
-    censor_words: str = CENSOR_WORDS
 
     @classmethod
     def migrate(cls, data: dict) -> dict:

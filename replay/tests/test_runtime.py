@@ -36,12 +36,12 @@ class RuntimeTest(Case):
         exe = self._touch("bundle", GAME)
         ffmpeg = self._touch("bundle", FFMPEG)
         self.assertEqual(find_bundled_exe(bundle), exe)
-        self.assertEqual(find_bundled_ffmpeg(bundle, include_path=False), ffmpeg)
+        self.assertEqual(find_bundled_ffmpeg(bundle), ffmpeg)
 
         dev = self.path("dev")
         dev_exe = self._touch("dev", ".cmake", "RelWithDebInfo", GAME)
         self.assertEqual(find_bundled_exe(dev), dev_exe)
-        self.assertEqual(find_bundled_ffmpeg(dev, include_path=False), "")
+        self.assertEqual(find_bundled_ffmpeg(dev), "")
 
     def test_find_game_and_demos_folder(self):
         empty_game = self.path("empty_game")
@@ -107,6 +107,7 @@ class RuntimeTest(Case):
         self._touch("retail", "main", "Pak0.pk3")
         settings = Settings(exe=self.settings.exe, game="", encoding=Encoding(ffmpeg=self.settings.encoding.ffmpeg))
         dialog = SettingsDialog(settings)
+        self.addCleanup(dialog.deleteLater)
         dialog.game._edit.setText(os.path.join(game, "main"))
         dialog.accept()
         self.assertEqual(settings.game, os.path.normpath(game))

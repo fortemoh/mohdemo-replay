@@ -115,15 +115,13 @@ class GameTest(Case):
         self.assertIn(b'bind PAUSE "demopause"', lines)
 
     def test_look(self):
-        cvars = look_cvars(Look(recorder_camera="behind", followed_camera="eyes", viewmodel="none", axis_skin="german_x",
-                                censor_words="one, two"), True)
+        cvars = look_cvars(Look(recorder_camera="behind", followed_camera="eyes", viewmodel="none", axis_skin="german_x"),
+                           True)
         self.assertEqual([cvars[name] for name in ("cl_demoRecorderView", "cl_demoFollowedView", "cg_drawviewmodel",
-                                                   "cg_followedGermanModel", "cl_censor", "r_motionBlur",
-                                                   "r_saturation")],
-                         ["behind", "eyes", "0", "german_x", "one two", "1", "1.1"])
+                                                   "cg_followedGermanModel", "r_motionBlur", "r_saturation")],
+                         ["behind", "eyes", "0", "german_x", "1", "1.1"])
         self.assertEqual(look_cvars(Look(viewmodel="weapon"), False)["cg_drawviewmodel"], "1")
         self.assertEqual(look_cvars(Look(viewmodel="full"), False)["cg_drawviewmodel"], "2")
-        self.assertEqual(look_cvars(Look(censor=False), False)["cl_censor"], "")
         self.assertIn("democlip next", BINDS["UPARROW"])
 
     def test_video_cvars_stretched(self):

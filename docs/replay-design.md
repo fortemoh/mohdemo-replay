@@ -113,8 +113,6 @@ has played), `recording`, `frames`, `error` (the last failure, in words). The ap
 - **Clip numbers**: a clip's, from its line in the list, at the bottom of the screen.
 - **Skins**: `cg_followedModel` and `cg_followedGermanModel` for whoever is seen from
   behind. With force models, any can be forced: a demo has no server to ask.
-- **Censored words**: `cl_censor`, starred out of names and messages as they're read
-  from the demo (`cl_censor.cpp`).
 
 ## Dropped
 

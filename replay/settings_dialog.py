@@ -1,16 +1,16 @@
-"""Settings: where the game is, how videos are made and the words starred out."""
+"""Settings: where the game is and how videos are made."""
 
 import os
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QLabel, QLineEdit, QMessageBox,
-    QPlainTextEdit, QPushButton, QSlider, QTabWidget, QVBoxLayout, QWidget,
+    QSlider, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from .runtime import has_game_files, normalize_game_folder
-from .settings import CENSOR_WORDS, CODECS, Settings, parse_size
-from .widgets import PathField, faint, on_click, row
+from .settings import CODECS, Settings, parse_size
+from .widgets import PathField, faint, row
 
 
 def menu(options, chosen, editable: bool = False) -> QComboBox:
@@ -29,7 +29,7 @@ class SettingsDialog(QDialog):
         self.setMinimumWidth(640)
         self._settings = settings
         self.tabs = QTabWidget()
-        for name, page in (("Setup", self._setup()), ("Video", self._video()), ("Censor", self._censor())):
+        for name, page in (("Setup", self._setup()), ("Video", self._video())):
             self.tabs.addTab(page, name)
             if name == tab:
                 self.tabs.setCurrentWidget(page)
@@ -61,7 +61,7 @@ class SettingsDialog(QDialog):
             form.addRow(hint)
         self._game_hint = faint(QLabel())
         self._game_hint.setWordWrap(True)
-        self.game._edit.textChanged.connect(self._update_game_hint)
+        self.game.changed.connect(self._update_game_hint)
         self._update_game_hint()
         form.addRow("Game files folder", self.game)
         form.addRow("", self._game_hint)
@@ -117,23 +117,6 @@ class SettingsDialog(QDialog):
         form.addRow(advanced)
         return page
 
-    def _censor(self) -> QWidget:
-        look = self._settings.look
-        page = QWidget()
-        self.censor = QCheckBox("Star out these words in the players' names and the messages, in videos too",
-                                checked=look.censor)
-        self.censor_words = QPlainTextEdit(look.censor_words, toolTip=(
-            "Separated by commas, found in each word however they're spelled: any case, letters repeated, look-alike "
-            "digits and signs, accents, anything between the letters"))
-        self.censor_words.setEnabled(look.censor)
-        self.censor.toggled.connect(self.censor_words.setEnabled)
-        box = QVBoxLayout(page)
-        box.addWidget(self.censor)
-        box.addWidget(self.censor_words, 1)
-        box.addLayout(row(None, on_click(QPushButton("Default words"),
-                                         lambda: self.censor_words.setPlainText(CENSOR_WORDS))))
-        return page
-
     def accept(self) -> None:
         stretched = self.stretched.isChecked()
         size = parse_size(self.size.currentText())
@@ -141,7 +124,7 @@ class SettingsDialog(QDialog):
             self.tabs.setCurrentIndex(1)
             QMessageBox.warning(self, "Settings", "The video size should be like 1920x1080.")
             return
-        settings, encoding, look = self._settings, self._settings.encoding, self._settings.look
+        settings, encoding = self._settings, self._settings.encoding
         settings.exe, settings.game = self.exe.path(), normalize_game_folder(self.game.path())
         encoding.ffmpeg = self.ffmpeg.path()
         if size:
@@ -151,5 +134,4 @@ class SettingsDialog(QDialog):
         encoding.crf, encoding.codec = self.quality.value(), self.codec.currentText()
         encoding.sound, encoding.bitrate = self.sound.isChecked(), self.bitrate.currentText()
         encoding.advanced = self.advanced.text().strip()
-        look.censor, look.censor_words = self.censor.isChecked(), self.censor_words.toPlainText().strip()
         super().accept()

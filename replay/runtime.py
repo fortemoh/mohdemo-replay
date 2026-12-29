@@ -89,9 +89,10 @@ def _find_entry(folder: str, name: str) -> str:
         return exact
     target = name.lower()
     with contextlib.suppress(OSError):
-        for entry in os.scandir(folder):
-            if entry.name.lower() == target:
-                return entry.path
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.name.lower() == target:
+                    return entry.path
     return ""
 
 
@@ -133,13 +134,10 @@ def find_bundled_exe(base: str | None = None) -> str:
     return ""
 
 
-def find_bundled_ffmpeg(base: str | None = None, *, include_path: bool = True) -> str:
-    """Bundled ffmpeg next to the app, or on PATH when include_path is True."""
-    root = base or app_dir()
-    bundled = os.path.join(root, FFMPEG)
-    if os.path.isfile(bundled):
-        return bundled
-    return (shutil.which("ffmpeg") or "") if include_path else ""
+def find_bundled_ffmpeg(base: str | None = None) -> str:
+    """Bundled ffmpeg next to the app, or ''."""
+    bundled = os.path.join(base or app_dir(), FFMPEG)
+    return bundled if os.path.isfile(bundled) else ""
 
 
 def _windows_game_candidates() -> list[str]:
@@ -203,11 +201,12 @@ def find_game_folder(extra_candidates: Iterable[str] = (), *, base: str | None =
 def _has_demo_files(folder: str, depth: int = 2) -> bool:
     """True if folder (up to depth levels deep) contains at least one .dm3 or .dm_8 file."""
     with contextlib.suppress(OSError):
-        for entry in os.scandir(folder):
-            if entry.is_file() and entry.name.lower().endswith(DEMO_EXTENSIONS):
-                return True
-            if depth > 0 and entry.is_dir() and _has_demo_files(entry.path, depth - 1):
-                return True
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.is_file() and entry.name.lower().endswith(DEMO_EXTENSIONS):
+                    return True
+                if depth > 0 and entry.is_dir() and _has_demo_files(entry.path, depth - 1):
+                    return True
     return False
 
 
@@ -245,13 +244,12 @@ def apply_defaults(settings: Settings, *, base: str | None = None,
     if bundled_exe and (not settings.exe or not os.path.isfile(settings.exe) or _is_ephemeral_mount(settings.exe)):
         settings.exe = bundled_exe
 
-    local_ffmpeg = find_bundled_ffmpeg(base, include_path=False)
-    any_ffmpeg = local_ffmpeg or find_bundled_ffmpeg(base, include_path=True)
-    current_ffmpeg = settings.encoding.ffmpeg
-    if local_ffmpeg and (first_run or not _program_exists(current_ffmpeg) or _is_ephemeral_mount(current_ffmpeg)):
-        settings.encoding.ffmpeg = local_ffmpeg
-    elif any_ffmpeg and (not _program_exists(current_ffmpeg) or _is_ephemeral_mount(current_ffmpeg)):
-        settings.encoding.ffmpeg = any_ffmpeg
+    bundled_ffmpeg = find_bundled_ffmpeg(base)
+    stale_ffmpeg = not _program_exists(settings.encoding.ffmpeg) or _is_ephemeral_mount(settings.encoding.ffmpeg)
+    if bundled_ffmpeg and (first_run or stale_ffmpeg):
+        settings.encoding.ffmpeg = bundled_ffmpeg
+    elif stale_ffmpeg:
+        settings.encoding.ffmpeg = shutil.which("ffmpeg") or ""
 
     if detect_game:
         if not settings.game or not os.path.isdir(settings.game):

@@ -607,7 +607,6 @@ void CL_ParseGamestate( msg_t *msg ) {
 		}
 	}
 
-	CL_DemoCensorNames();	// Replay:
 	UI_CompHud_ConfigString();
 	UI_Menus_ConfigString();
 	clc.clientNum = MSG_ReadLong(msg);
@@ -1019,7 +1018,6 @@ void CL_ParseCommandString( msg_t *msg ) {
 
 	index = seq & (MAX_RELIABLE_COMMANDS-1);
 	Q_strncpyz( clc.serverCommands[ index ], s, sizeof( clc.serverCommands[ index ] ) );
-	CL_DemoCensorCommand( clc.serverCommands[ index ] );	// Replay:
 }
 
 /*

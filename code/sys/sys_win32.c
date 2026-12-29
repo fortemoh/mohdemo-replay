@@ -512,6 +512,11 @@ static OVERLAPPED win_pipe_ov;
 static qboolean   win_pipe_connected  = qfalse;
 static qboolean   win_pipe_connecting = qfalse;
 
+static qboolean Sys_PipeConnectedError( DWORD err )
+{
+	return err == ERROR_PIPE_CONNECTED || err == ERROR_NO_DATA;
+}
+
 static void Sys_PipeListen( void )
 {
 	Com_Memset( &win_pipe_ov, 0, sizeof( win_pipe_ov ) );
@@ -529,9 +534,15 @@ static void Sys_PipeListen( void )
 		DWORD err = GetLastError();
 		if( err == ERROR_IO_PENDING )
 			win_pipe_connecting = qtrue;
-		else if( err == ERROR_PIPE_CONNECTED || err == ERROR_NO_DATA )
+		else if( Sys_PipeConnectedError( err ) )
 			win_pipe_connected = qtrue;
 	}
+}
+
+static void Sys_PipeReset( void )
+{
+	DisconnectNamedPipe( win_pipe );
+	Sys_PipeListen();
 }
 
 qboolean Sys_PipeCreate( const char *name )
@@ -576,23 +587,14 @@ int Sys_PipeRead( char *buf, int maxLen )
 		if( WaitForSingleObject( win_pipe_event, 0 ) != WAIT_OBJECT_0 )
 			return 0;
 		win_pipe_connecting = qfalse;
-		if( GetOverlappedResult( win_pipe, &win_pipe_ov, &got, FALSE ) )
+		if( GetOverlappedResult( win_pipe, &win_pipe_ov, &got, FALSE ) || Sys_PipeConnectedError( GetLastError() ) )
 		{
 			win_pipe_connected = qtrue;
 		}
 		else
 		{
-			DWORD err = GetLastError();
-			if( err == ERROR_PIPE_CONNECTED || err == ERROR_NO_DATA )
-			{
-				win_pipe_connected = qtrue;
-			}
-			else
-			{
-				DisconnectNamedPipe( win_pipe );
-				Sys_PipeListen();
-				return 0;
-			}
+			Sys_PipeReset();
+			return 0;
 		}
 	}
 
@@ -605,8 +607,7 @@ int Sys_PipeRead( char *buf, int maxLen )
 
 	if( !PeekNamedPipe( win_pipe, NULL, 0, NULL, &avail, NULL ) )
 	{
-		DisconnectNamedPipe( win_pipe );
-		Sys_PipeListen();
+		Sys_PipeReset();
 		return 0;
 	}
 	if( avail == 0 )
@@ -622,8 +623,7 @@ int Sys_PipeRead( char *buf, int maxLen )
 	{
 		if( GetLastError() != ERROR_IO_PENDING || !GetOverlappedResult( win_pipe, &win_pipe_ov, &got, TRUE ) )
 		{
-			DisconnectNamedPipe( win_pipe );
-			Sys_PipeListen();
+			Sys_PipeReset();
 			return 0;
 		}
 	}

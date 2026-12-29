@@ -43,9 +43,6 @@ bool CL_DemoSeeking(void);
 // the number of the clip playing, if it's to be shown, over all the rest
 void CL_DemoDrawNumber(void);
 
-// stars the words of cl_censor out: of a command of the server, and of the players' names in the gamestate
-void CL_DemoCensorCommand(char *command);
-void CL_DemoCensorNames(void);
 // whether a demo doesn't show a message in the middle of the screen
 bool CL_DemoHidesCenterPrint(const char *text);
 // whether a player has died since the current round began, by the demo's index

@@ -123,13 +123,15 @@ static void CL_VideoAddOptions(std::vector<std::string>& args, const cvar_t *opt
 
 #ifdef _WIN32
 
+using VideoInput = HANDLE;
+
 static std::wstring CL_VideoWide(const std::string& text)
 {
     if (text.empty()) {
         return {};
     }
-    int len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), (int)text.size(), NULL, 0);
-    UINT cp = CP_UTF8;
+    int  len = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), (int)text.size(), NULL, 0);
+    UINT cp  = CP_UTF8;
     if (len <= 0) {
         cp  = CP_ACP;
         len = MultiByteToWideChar(cp, 0, text.data(), (int)text.size(), NULL, 0);
@@ -147,12 +149,7 @@ static std::string CL_VideoWinError(DWORD err)
     char *msg = NULL;
     DWORD len = FormatMessageA(
         FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-        NULL,
-        err,
-        0,
-        (LPSTR)&msg,
-        0,
-        NULL
+        NULL, err, 0, (LPSTR)&msg, 0, NULL
     );
     std::string result = len && msg ? std::string(msg, len) : va("Windows error %lu", (unsigned long)err);
     if (msg) {
@@ -169,7 +166,7 @@ static std::wstring CL_VideoQuoteArg(const std::wstring& arg)
     if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
         return arg;
     }
-    std::wstring out = L"\"";
+    std::wstring out     = L"\"";
     size_t       slashes = 0;
     for (wchar_t ch : arg) {
         if (ch == L'\\') {
@@ -207,13 +204,68 @@ static HANDLE CL_VideoTempFile(void)
     );
 }
 
+static std::string CL_VideoOpenTemps(void)
+{
+    video.soundFailed = false;
+    video.messages    = CL_VideoTempFile();
+    video.sound       = CL_VideoTempFile();
+    if (video.messages == INVALID_HANDLE_VALUE || video.sound == INVALID_HANDLE_VALUE) {
+        return va("Couldn't make a temporary file: %s", CL_VideoWinError(GetLastError()).c_str());
+    }
+    return "";
+}
+
 static void CL_VideoRemoveFile(const std::string& path)
 {
     DeleteFileW(CL_VideoWide(path).c_str());
 }
 
+static std::string CL_VideoRenameFile(const std::string& from, const std::string& to)
+{
+    return MoveFileExW(CL_VideoWide(from).c_str(), CL_VideoWide(to).c_str(), MOVEFILE_REPLACE_EXISTING)
+             ? ""
+             : CL_VideoWinError(GetLastError());
+}
+
+static std::string CL_VideoOpenEncoderPipe(VideoInput& readEnd)
+{
+    SECURITY_ATTRIBUTES sa       = {sizeof(sa), NULL, TRUE};
+    HANDLE              writeEnd = INVALID_HANDLE_VALUE;
+
+    // large buffer so an 8 MB raw frame transfers without unnecessary stalls
+    if (!CreatePipe(&readEnd, &writeEnd, &sa, 16 * 1024 * 1024)) {
+        return va("Couldn't make a pipe: %s", CL_VideoWinError(GetLastError()).c_str());
+    }
+    SetHandleInformation(writeEnd, HANDLE_FLAG_INHERIT, 0); // or FFmpeg would never see it end
+    video.pipe = writeEnd;
+    return "";
+}
+
+static void CL_VideoCloseEncoderPipe(void)
+{
+    if (video.pipe != INVALID_HANDLE_VALUE) {
+        CloseHandle(video.pipe);
+        video.pipe = INVALID_HANDLE_VALUE;
+    }
+}
+
+static std::string CL_VideoOpenSoundInput(VideoInput& input)
+{
+    if (video.soundFailed) {
+        return "Couldn't keep the sound.";
+    }
+    LARGE_INTEGER zero = {};
+    if (!SetFilePointerEx(video.sound, zero, NULL, FILE_BEGIN)
+        || !DuplicateHandle(
+            GetCurrentProcess(), video.sound, GetCurrentProcess(), &input, 0, TRUE, DUPLICATE_SAME_ACCESS
+        )) {
+        return va("Couldn't read the sound: %s", CL_VideoWinError(GetLastError()).c_str());
+    }
+    return "";
+}
+
 // runs FFmpeg reading input, which is closed here
-static std::string CL_VideoRun(const std::vector<std::string>& args, HANDLE input)
+static std::string CL_VideoRun(const std::vector<std::string>& args, VideoInput input)
 {
     std::wstring cmd = CL_VideoQuoteArg(CL_VideoWide(cl_videoFFmpeg->string));
     for (const char *arg : {"-y", "-nostdin", "-loglevel", "error"}) {
@@ -227,13 +279,7 @@ static std::string CL_VideoRun(const std::vector<std::string>& args, HANDLE inpu
 
     HANDLE msgDup = INVALID_HANDLE_VALUE;
     if (!DuplicateHandle(
-            GetCurrentProcess(),
-            video.messages,
-            GetCurrentProcess(),
-            &msgDup,
-            0,
-            TRUE,
-            DUPLICATE_SAME_ACCESS
+            GetCurrentProcess(), video.messages, GetCurrentProcess(), &msgDup, 0, TRUE, DUPLICATE_SAME_ACCESS
         )) {
         const DWORD err = GetLastError();
         CloseHandle(input);
@@ -251,9 +297,7 @@ static std::string CL_VideoRun(const std::vector<std::string>& args, HANDLE inpu
     std::vector<wchar_t> mutableCmd(cmd.begin(), cmd.end());
     mutableCmd.push_back(L'\0');
 
-    const BOOL ok = CreateProcessW(
-        NULL, mutableCmd.data(), NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi
-    );
+    const BOOL  ok  = CreateProcessW(NULL, mutableCmd.data(), NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
     const DWORD err = ok ? 0 : GetLastError();
     CloseHandle(input);
     CloseHandle(msgDup);
@@ -298,75 +342,23 @@ static std::string CL_VideoWait(void)
     return va("FFmpeg failed with code %lu. %s", (unsigned long)code, last.c_str());
 }
 
-static std::string CL_VideoRunEncoder(void)
+static void CL_VideoWriteSoundBytes(const void *data, size_t size)
 {
-    std::vector<std::string> args = {
-        "-f", "rawvideo", "-pix_fmt", re.VideoIsBlueFirst() ? "bgr0" : "rgb0", "-video_size",
-        va("%dx%d", video.width, video.height), "-framerate", std::to_string(video.fps), "-i", "pipe:0"
-    };
-    CL_VideoAddOptions(args, cl_videoOptions);
-    args.push_back(video.picturePath);
-
-    SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, TRUE};
-    HANDLE              readEnd = INVALID_HANDLE_VALUE, writeEnd = INVALID_HANDLE_VALUE;
-    // large buffer so an 8 MB raw frame transfers without unnecessary stalls
-    if (!CreatePipe(&readEnd, &writeEnd, &sa, 16 * 1024 * 1024)) {
-        return va("Couldn't make a pipe: %s", CL_VideoWinError(GetLastError()).c_str());
+    const char *at = static_cast<const char *>(data);
+    while (size > 0 && !video.soundFailed) {
+        DWORD written = 0;
+        if (!WriteFile(video.sound, at, (DWORD)size, &written, NULL) || !written) {
+            video.soundFailed = true;
+        } else {
+            at += written;
+            size -= written;
+        }
     }
-    SetHandleInformation(writeEnd, HANDLE_FLAG_INHERIT, 0); // or FFmpeg would never see it end
-
-    const std::string error = CL_VideoRun(args, readEnd);
-    if (!error.empty()) {
-        CloseHandle(writeEnd);
-        return error;
-    }
-    video.pipe = writeEnd;
-    return "";
-}
-
-static std::string CL_VideoAddSound(void)
-{
-    if (!video.rate) {
-        return MoveFileExW(
-                   CL_VideoWide(video.picturePath).c_str(),
-                   CL_VideoWide(video.path).c_str(),
-                   MOVEFILE_REPLACE_EXISTING
-               )
-                 ? ""
-                 : CL_VideoWinError(GetLastError());
-    }
-    if (video.soundFailed) {
-        return "Couldn't keep the sound.";
-    }
-
-    LARGE_INTEGER zero = {};
-    if (!SetFilePointerEx(video.sound, zero, NULL, FILE_BEGIN)) {
-        return va("Couldn't read the sound: %s", CL_VideoWinError(GetLastError()).c_str());
-    }
-    HANDLE input = INVALID_HANDLE_VALUE;
-    if (!DuplicateHandle(
-            GetCurrentProcess(), video.sound, GetCurrentProcess(), &input, 0, TRUE, DUPLICATE_SAME_ACCESS
-        )) {
-        return va("Couldn't read the sound: %s", CL_VideoWinError(GetLastError()).c_str());
-    }
-
-    std::vector<std::string> args = {
-        "-i", video.picturePath, "-f", "f32le", "-ar", std::to_string(video.rate), "-ac",
-        std::to_string(video.channels), "-i", "pipe:0", "-c:v", "copy", "-ac", "2", "-movflags", "+faststart"
-    };
-    CL_VideoAddOptions(args, cl_videoSoundOptions);
-    args.push_back(video.path);
-
-    const std::string error = CL_VideoRun(args, input);
-    return error.empty() ? CL_VideoWait() : error;
 }
 
 static void CL_VideoClose(void)
 {
-    if (video.pipe != INVALID_HANDLE_VALUE) {
-        CloseHandle(video.pipe);
-        video.pipe = INVALID_HANDLE_VALUE;
-    }
+    CL_VideoCloseEncoderPipe();
     if (video.ffmpeg) {
         CloseHandle(video.ffmpeg);
         video.ffmpeg = NULL;
@@ -384,13 +376,67 @@ static void CL_VideoClose(void)
 
 #else
 
+using VideoInput = int;
+
+static std::string CL_VideoOpenTemps(void)
+{
+    // files without a name, gone once closed
+    video.messages = tmpfile();
+    video.sound    = tmpfile();
+    if (!video.messages || !video.sound) {
+        return va("Couldn't make a temporary file: %s", strerror(errno));
+    }
+    return "";
+}
+
 static void CL_VideoRemoveFile(const std::string& path)
 {
     remove(path.c_str());
 }
 
+static std::string CL_VideoRenameFile(const std::string& from, const std::string& to)
+{
+    return rename(from.c_str(), to.c_str()) ? strerror(errno) : "";
+}
+
+static std::string CL_VideoOpenEncoderPipe(VideoInput& readEnd)
+{
+    int ends[2];
+
+    // not a pipe: only one of its ends can copy at a time, and a picture is 8 MB
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) {
+        return va("Couldn't make a socket: %s", strerror(errno));
+    }
+    fcntl(ends[1], F_SETFD, FD_CLOEXEC); // or FFmpeg would never see it end
+    signal(SIGPIPE, SIG_IGN); // FFmpeg ending early is an error to tell, not the game's end
+    readEnd      = ends[0];
+    video.socket = ends[1];
+    return "";
+}
+
+static void CL_VideoCloseEncoderPipe(void)
+{
+    if (video.socket >= 0) {
+        close(video.socket);
+        video.socket = -1;
+    }
+}
+
+static std::string CL_VideoOpenSoundInput(VideoInput& input)
+{
+    if (fflush(video.sound) || ferror(video.sound)) {
+        return va("Couldn't keep the sound: %s", strerror(errno));
+    }
+    input = dup(fileno(video.sound));
+    if (input < 0) {
+        return va("Couldn't read the sound: %s", strerror(errno));
+    }
+    lseek(input, 0, SEEK_SET);
+    return "";
+}
+
 // runs FFmpeg reading input, which is closed here
-static std::string CL_VideoRun(const std::vector<std::string>& args, int input)
+static std::string CL_VideoRun(const std::vector<std::string>& args, VideoInput input)
 {
     std::vector<char *>        argv = {cl_videoFFmpeg->string};
     posix_spawn_file_actions_t files;
@@ -438,59 +484,14 @@ static std::string CL_VideoWait(void)
     return va("FFmpeg failed with code %d. %s", WEXITSTATUS(status), last.c_str());
 }
 
-static std::string CL_VideoRunEncoder(void)
+static void CL_VideoWriteSoundBytes(const void *data, size_t size)
 {
-    std::vector<std::string> args = {
-        "-f", "rawvideo", "-pix_fmt", re.VideoIsBlueFirst() ? "bgr0" : "rgb0", "-video_size",
-        va("%dx%d", video.width, video.height), "-framerate", std::to_string(video.fps), "-i", "pipe:0"
-    };
-    std::string error;
-    int         ends[2];
-
-    CL_VideoAddOptions(args, cl_videoOptions);
-    args.push_back(video.picturePath);
-
-    // not a pipe: only one of its ends can copy at a time, and a picture is 8 MB
-    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) {
-        return va("Couldn't make a socket: %s", strerror(errno));
-    }
-    fcntl(ends[1], F_SETFD, FD_CLOEXEC); // or FFmpeg would never see it end
-    signal(SIGPIPE, SIG_IGN); // FFmpeg ending early is an error to tell, not the game's end
-
-    error        = CL_VideoRun(args, ends[0]);
-    video.socket = ends[1];
-    if (!error.empty()) {
-        close(video.socket);
-        video.socket = -1;
-    }
-    return error;
-}
-
-static std::string CL_VideoAddSound(void)
-{
-    if (!video.rate) {
-        return rename(video.picturePath.c_str(), video.path.c_str()) ? strerror(errno) : "";
-    }
-    if (fflush(video.sound) || ferror(video.sound)) {
-        return va("Couldn't keep the sound: %s", strerror(errno));
-    }
-
-    const int input = dup(fileno(video.sound));
-    lseek(input, 0, SEEK_SET);
-
-    std::vector<std::string> args = {
-        "-i", video.picturePath, "-f", "f32le", "-ar", std::to_string(video.rate), "-ac",
-        std::to_string(video.channels), "-i", "pipe:0", "-c:v", "copy", "-ac", "2", "-movflags", "+faststart"
-    };
-    CL_VideoAddOptions(args, cl_videoSoundOptions);
-    args.push_back(video.path);
-
-    const std::string error = CL_VideoRun(args, input);
-    return error.empty() ? CL_VideoWait() : error;
+    fwrite(data, 1, size, video.sound);
 }
 
 static void CL_VideoClose(void)
 {
+    CL_VideoCloseEncoderPipe();
     if (video.sound) {
         fclose(video.sound);
         video.sound = NULL;
@@ -504,10 +505,52 @@ static void CL_VideoClose(void)
 
 #endif
 
+static std::string CL_VideoRunEncoder(void)
+{
+    std::vector<std::string> args = {
+        "-f", "rawvideo", "-pix_fmt", re.VideoIsBlueFirst() ? "bgr0" : "rgb0", "-video_size",
+        va("%dx%d", video.width, video.height), "-framerate", std::to_string(video.fps), "-i", "pipe:0"
+    };
+    CL_VideoAddOptions(args, cl_videoOptions);
+    args.push_back(video.picturePath);
+
+    VideoInput  readEnd;
+    std::string error = CL_VideoOpenEncoderPipe(readEnd);
+    if (!error.empty()) {
+        return error;
+    }
+    error = CL_VideoRun(args, readEnd);
+    if (!error.empty()) {
+        CL_VideoCloseEncoderPipe();
+    }
+    return error;
+}
+
+static std::string CL_VideoAddSound(void)
+{
+    if (!video.rate) {
+        return CL_VideoRenameFile(video.picturePath, video.path);
+    }
+
+    VideoInput  input;
+    std::string error = CL_VideoOpenSoundInput(input);
+    if (!error.empty()) {
+        return error;
+    }
+
+    std::vector<std::string> args = {
+        "-i", video.picturePath, "-f", "f32le", "-ar", std::to_string(video.rate), "-ac",
+        std::to_string(video.channels), "-i", "pipe:0", "-c:v", "copy", "-ac", "2", "-movflags", "+faststart"
+    };
+    CL_VideoAddOptions(args, cl_videoSoundOptions);
+    args.push_back(video.path);
+
+    error = CL_VideoRun(args, input);
+    return error.empty() ? CL_VideoWait() : error;
+}
+
 std::string CL_VideoStart(const char *name)
 {
-    std::string error;
-
     if (!video.file.empty()) {
         return "Already recording " + video.file + ".";
     }
@@ -528,26 +571,10 @@ std::string CL_VideoStart(const char *name)
     video.written = 0;
     video.failed  = false;
 
-#ifdef _WIN32
-    video.soundFailed = false;
-    video.messages    = CL_VideoTempFile();
-    video.sound       = CL_VideoTempFile();
-    if (video.messages == INVALID_HANDLE_VALUE || video.sound == INVALID_HANDLE_VALUE) {
-        error = va("Couldn't make a temporary file: %s", CL_VideoWinError(GetLastError()).c_str());
-    } else {
+    std::string error = CL_VideoOpenTemps();
+    if (error.empty()) {
         error = CL_VideoRunEncoder();
     }
-#else
-    // files without a name, gone once closed
-    video.messages = tmpfile();
-    video.sound    = tmpfile();
-    if (!video.messages || !video.sound) {
-        error = va("Couldn't make a temporary file: %s", strerror(errno));
-    } else {
-        error = CL_VideoRunEncoder();
-    }
-#endif
-
     if (error.empty()) {
         video.file = va("videos/%s.mp4", name);
     } else {
@@ -568,13 +595,7 @@ std::string CL_VideoStop(void)
         video.frames--; // an error came before it was drawn
     }
     re.FlushReadbacks(); // the last frames
-#ifdef _WIN32
-    CloseHandle(video.pipe);
-    video.pipe = INVALID_HANDLE_VALUE;
-#else
-    close(video.socket);
-    video.socket = -1;
-#endif
+    CL_VideoCloseEncoderPipe();
     error = CL_VideoWait();
     if (error.empty() && video.written != video.frames) {
         error = va("%d of %d frames were lost.", video.frames - video.written, video.frames);
@@ -653,21 +674,7 @@ void CL_VideoTakeSound(void)
         std::vector<float> samples(length * video.channels);
 
         S_Omaha_Mix(samples.data(), (int)length);
-#ifdef _WIN32
-        const char *at   = reinterpret_cast<const char *>(samples.data());
-        size_t      left = samples.size() * sizeof(float);
-        while (left > 0 && !video.soundFailed) {
-            DWORD written = 0;
-            if (!WriteFile(video.sound, at, (DWORD)left, &written, NULL) || !written) {
-                video.soundFailed = true;
-            } else {
-                at += written;
-                left -= written;
-            }
-        }
-#else
-        fwrite(samples.data(), sizeof(float), samples.size(), video.sound);
-#endif
+        CL_VideoWriteSoundBytes(samples.data(), samples.size() * sizeof(float));
     }
 }
 

@@ -113,7 +113,7 @@ class Making(Case):
 
 class Keeping(Case):
     def test_jobs_come_back_as_they_were(self):
-        job = Job("label", "/v/a.mp4", clips(1, 2), Look(censor=False), Encoding(), Status.PAUSED, folder="/v/.p",
+        job = Job("label", "/v/a.mp4", clips(1, 2), Look(force_models=False), Encoding(), Status.PAUSED, folder="/v/.p",
                   parts=[Part("part1.mp4", 60)], tries=3, done=1, resume_at=99)
         job.clips[0].demo = "/demos/été.dm3" if sys.platform == "win32" else os.fsdecode(b"/demos/\xe9t\xe9.dm3")
         store.save(self.path("queue.json"), [job])
@@ -142,7 +142,8 @@ class Keeping(Case):
         self.assertEqual(loaded, settings)
         self.assertTrue(loaded.encoding.summary().startswith("1440x1080 (4:3 stretched), "))
         with open(config_path("settings.json"), "w", encoding="utf-8") as file:
-            json.dump({"rules": "realism", "no longer there": 1, "look": {"viewmodel": True}}, file)
+            json.dump({"rules": "realism", "no longer there": 1,
+                       "look": {"viewmodel": True, "censor": True, "censor_words": "old"}}, file)
         migrated = load_settings()
         self.assertEqual((migrated.rules, migrated.look.viewmodel), ("realism", "weapon"))
         with open(config_path("settings.json"), "w", encoding="utf-8") as file:

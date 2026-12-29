@@ -28,7 +28,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // Demo times are msec from the demo's first snapshot, as in its index.
 
 #include "client.h"
-#include "cl_censor.h"
 #include "cl_demo.h"
 #include "cl_ui.h"
 #include "cl_uiextras.h"
@@ -46,8 +45,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // who is filmed when a clip doesn't say: "recorded" (as the demo has it), "behind" or "eyes"
 static cvar_t *cl_demoRecorderView; // while the recorder plays
 static cvar_t *cl_demoFollowedView; // while they spectate someone
-
-static cvar_t *cl_censor; // the words starred out of names and messages, separated by spaces or commas
 
 struct ListedClip {
     int            start  = 0;
@@ -424,48 +421,6 @@ void CL_DemoDrawNumber(void)
     font.PrintOutlinedJustified(
         UIRect2D(0, 0, uid.vidWidth, bottom), FONT_JUSTHORZ_CENTER, FONT_JUSTVERT_BOTTOM, va("#%d", number), UBlack, scale
     );
-}
-
-// the name in a player's configstring, up to its end or a quote's
-static void CL_DemoCensorName(char *info)
-{
-    if (char *name = strstr(info, "name\\")) {
-        name += strlen("name\\");
-        CL_Censor(name, strcspn(name, "\\\""), cl_censor->string);
-    }
-}
-
-void CL_DemoCensorCommand(char *command)
-{
-    int number;
-
-    if (!clc.demoplaying || !cl_censor->string[0]) {
-        return;
-    }
-    if (sscanf(command, "cs %d", &number) == 1) {
-        number = CPT_NormalizeConfigstring(number);
-        if (number >= CS_PLAYERS && number < CS_PLAYERS + MAX_CLIENTS) {
-            CL_DemoCensorName(command);
-        }
-        return;
-    }
-    for (const char *shown : {"print ", "hudprint ", "printdeathmsg "}) {
-        if (!strncmp(command, shown, strlen(shown))) {
-            char *text = command + strlen(shown);
-
-            CL_Censor(text, strlen(text), cl_censor->string);
-        }
-    }
-}
-
-void CL_DemoCensorNames(void)
-{
-    if (!clc.demoplaying || !cl_censor->string[0]) {
-        return;
-    }
-    for (int i = CS_PLAYERS; i < CS_PLAYERS + MAX_CLIENTS; i++) {
-        CL_DemoCensorName(cl.gameState.stringData + cl.gameState.stringOffsets[i]);
-    }
 }
 
 // in the middle of the screen, a demo shows only the round results ("Axis win!", in the languages seen),
@@ -880,7 +835,6 @@ void CL_DemoInit(void)
     }
     cl_demoRecorderView = Cvar_Get("cl_demoRecorderView", "recorded", CVAR_ARCHIVE);
     cl_demoFollowedView = Cvar_Get("cl_demoFollowedView", "recorded", CVAR_ARCHIVE);
-    cl_censor           = Cvar_Get("cl_censor", "", 0);
     CL_VideoInit();
 }
 

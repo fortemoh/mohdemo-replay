@@ -35,6 +35,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // a main one, a pistol, a grenade, and one more
 #define GUNS_HELD 4
 
+static cvar_t *cg_demoholsters;
+
 static struct {
     int   held[GUNS_HELD]; // the models of the guns last seen in their hands, the newest first, 0 for none
     int   anim; // of the one put there: its animation, how far in, and the slot it's in
@@ -246,7 +248,10 @@ static void CG_DemoHolsters(snapshot_t *snap)
     int      count             = 0;
     int      i;
 
-    if (cgi.Cvar_Get("cg_demoholsters", "0", 0)->integer) {
+    if (!cg_demoholsters) {
+        cg_demoholsters = cgi.Cvar_Get("cg_demoholsters", "0", 0);
+    }
+    if (cg_demoholsters->integer) {
         return;
     }
 

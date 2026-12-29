@@ -44,6 +44,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 static entityState_t doors[MAX_DOORS]; // see CG_DemoFindDoors
 static int           numDoors;
 
+static cvar_t *cg_demoscope;
+static cvar_t *cg_followedModel;
+static cvar_t *cg_followedGermanModel;
+
 // the player whose playerstate was made last from their entity, as it had them
 static struct {
     int    client;
@@ -284,7 +288,10 @@ void CG_DemoView_Snapshot(snapshot_t *snap)
     }
 
     ps->clientNum = ENTITYNUM_NONE;
-    if (!cgi.Cvar_Get("cg_demoscope", "1", 0)->integer) {
+    if (!cg_demoscope) {
+        cg_demoscope = cgi.Cvar_Get("cg_demoscope", "1", 0);
+    }
+    if (!cg_demoscope->integer) {
         ps->fov = cg_fov->value;
     } else if (own && ps->stats[STAT_INZOOM] > 0 && ps->stats[STAT_INZOOM] < 60) {
         ps->fov = ps->stats[STAT_INZOOM];
@@ -368,8 +375,9 @@ cg_followedGermanModel), if any. Not from their eyes: some have no arms there, w
 */
 void CG_DemoSkin(const entityState_t *es, refEntity_t *model)
 {
-    static char          missing[MAX_QPATH];
-    const playerState_t *ps = &cg.snap->ps;
+    static char          missing[2][MAX_QPATH];
+    const qboolean       axis = (es->eFlags & EF_AXIS) != 0;
+    const playerState_t *ps   = &cg.snap->ps;
     const char          *name;
     qhandle_t            handle;
     dtiki_t             *tiki;
@@ -379,8 +387,12 @@ void CG_DemoSkin(const entityState_t *es, refEntity_t *model)
         return;
     }
 
-    name = cgi.Cvar_Get(es->eFlags & EF_AXIS ? "cg_followedGermanModel" : "cg_followedModel", "", 0)->string;
-    if (!name[0] || !strcmp(name, missing)) {
+    if (!cg_followedModel) {
+        cg_followedModel       = cgi.Cvar_Get("cg_followedModel", "", 0);
+        cg_followedGermanModel = cgi.Cvar_Get("cg_followedGermanModel", "", 0);
+    }
+    name = (axis ? cg_followedGermanModel : cg_followedModel)->string;
+    if (!name[0] || !strcmp(name, missing[axis])) {
         return;
     }
 
@@ -388,7 +400,7 @@ void CG_DemoSkin(const entityState_t *es, refEntity_t *model)
     tiki   = handle ? cgi.R_Model_GetHandle(handle) : NULL;
     if (!tiki) {
         cgi.Printf("There's no player model %s\n", name);
-        Q_strncpyz(missing, name, sizeof(missing));
+        Q_strncpyz(missing[axis], name, sizeof(missing[axis]));
         return;
     }
     model->hModel    = handle;

@@ -4,7 +4,7 @@ import csv
 import html
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -110,10 +110,13 @@ class Switch(QWidget):
 class PathField(QWidget):
     """A path, with a button to look for it."""
 
+    changed = Signal(str)
+
     def __init__(self, path: str, title: str, folder: bool):
         super().__init__()
         self._title, self._folder = title, folder
         self._edit = QLineEdit(path)
+        self._edit.textChanged.connect(self.changed)
         browse = QPushButton("Browse…", autoDefault=False)
         browse.clicked.connect(self._browse)
         layout = row(self._edit, browse)

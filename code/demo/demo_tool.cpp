@@ -339,6 +339,7 @@ namespace
 
         void StartJobs();
         void StopJobs();
+        void RecordJob(const DemoFile& demo, const std::string& result, std::string error);
         void TellIndexed();
 
         DemoCache             cache;
@@ -534,6 +535,25 @@ void Server::TellIndexed()
     told = std::chrono::steady_clock::now();
 }
 
+void Server::RecordJob(const DemoFile& demo, const std::string& result, std::string error)
+{
+    if (error.empty()) {
+        try {
+            cache.Add(PathToUtf8(folder / PathFromUtf8(demo.path)), demo.stamp, result);
+        } catch (const std::system_error& unwritten) {
+            error = std::string("Its index can't be kept: ") + unwritten.what();
+        }
+    }
+
+    done++;
+    if (!error.empty()) {
+        failed += (failed.empty() ? "" : ",") + JsonObject().Path("path", demo.path).Path("error", error).End();
+    }
+    if (done == demos.size() || std::chrono::steady_clock::now() - told > std::chrono::milliseconds(250)) {
+        TellIndexed();
+    }
+}
+
 #ifdef _WIN32
 
 void Server::StartJobs()
@@ -632,27 +652,14 @@ void Server::FinishJob(const DemoFile& demo, const std::string& result, DWORD ex
 {
     std::string error;
 
-    if (exitCode == 0) {
-        try {
-            cache.Add(PathToUtf8(folder / PathFromUtf8(demo.path)), demo.stamp, result);
-        } catch (const std::system_error& unwritten) {
-            error = std::string("Its index can't be kept: ") + unwritten.what();
-        }
-    } else if (exitCode == 1 && !result.empty()) {
+    if (exitCode == 1 && !result.empty()) {
         error = result;
-    } else {
+    } else if (exitCode != 0) {
         char codeBuf[64];
         snprintf(codeBuf, sizeof(codeBuf), "Reading it crashed (code 0x%08lX)", static_cast<unsigned long>(exitCode));
         error = codeBuf;
     }
-
-    done++;
-    if (!error.empty()) {
-        failed += (failed.empty() ? "" : ",") + JsonObject().Path("path", demo.path).Path("error", error).End();
-    }
-    if (done == demos.size() || std::chrono::steady_clock::now() - told > std::chrono::milliseconds(250)) {
-        TellIndexed();
-    }
+    RecordJob(demo, result, std::move(error));
 }
 
 void Server::StopJobs()
@@ -852,21 +859,8 @@ void Server::FinishJob(const Job& job)
         error = std::string("Reading it crashed: ") + strsignal(WTERMSIG(status));
     } else if (WEXITSTATUS(status)) {
         error = job.result;
-    } else {
-        try {
-            cache.Add(folder / job.demo.path, job.demo.stamp, job.result);
-        } catch (const std::system_error& unwritten) {
-            error = std::string("Its index can't be kept: ") + unwritten.what();
-        }
     }
-
-    done++;
-    if (!error.empty()) {
-        failed += (failed.empty() ? "" : ",") + JsonObject().Path("path", job.demo.path).Path("error", error).End();
-    }
-    if (done == demos.size() || std::chrono::steady_clock::now() - told > std::chrono::milliseconds(250)) {
-        TellIndexed();
-    }
+    RecordJob(job.demo, job.result, std::move(error));
 }
 
 void Server::StopJobs()
