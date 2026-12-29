@@ -505,6 +505,149 @@ FILE *Sys_Mkfifo( const char *ospath )
 	return NULL;
 }
 
+// Replay: non-blocking inbound Win32 named pipe for com_pipefile (\\.\pipe\<name>)
+static HANDLE     win_pipe            = INVALID_HANDLE_VALUE;
+static HANDLE     win_pipe_event      = NULL;
+static OVERLAPPED win_pipe_ov;
+static qboolean   win_pipe_connected  = qfalse;
+static qboolean   win_pipe_connecting = qfalse;
+
+static void Sys_PipeListen( void )
+{
+	Com_Memset( &win_pipe_ov, 0, sizeof( win_pipe_ov ) );
+	win_pipe_ov.hEvent  = win_pipe_event;
+	ResetEvent( win_pipe_event );
+	win_pipe_connected  = qfalse;
+	win_pipe_connecting = qfalse;
+
+	if( ConnectNamedPipe( win_pipe, &win_pipe_ov ) )
+	{
+		win_pipe_connected = qtrue;
+	}
+	else
+	{
+		DWORD err = GetLastError();
+		if( err == ERROR_IO_PENDING )
+			win_pipe_connecting = qtrue;
+		else if( err == ERROR_PIPE_CONNECTED || err == ERROR_NO_DATA )
+			win_pipe_connected = qtrue;
+	}
+}
+
+qboolean Sys_PipeCreate( const char *name )
+{
+	char pipeName[MAX_OSPATH];
+	int  i;
+
+	Sys_PipeClose();
+	Com_sprintf( pipeName, sizeof( pipeName ), "\\\\.\\pipe\\%s", name );
+	for( i = 9; pipeName[i]; i++ )
+	{
+		if( pipeName[i] == '\\' || pipeName[i] == '/' )
+			pipeName[i] = '_';
+	}
+	win_pipe_event = CreateEventA( NULL, TRUE, FALSE, NULL );
+	if( !win_pipe_event )
+		return qfalse;
+	win_pipe = CreateNamedPipeA(
+		pipeName,
+		PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED,
+		PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+		1, 0, 65536, 0, NULL );
+	if( win_pipe == INVALID_HANDLE_VALUE )
+	{
+		CloseHandle( win_pipe_event );
+		win_pipe_event = NULL;
+		return qfalse;
+	}
+	Sys_PipeListen();
+	return qtrue;
+}
+
+int Sys_PipeRead( char *buf, int maxLen )
+{
+	DWORD avail = 0, got = 0;
+
+	if( win_pipe == INVALID_HANDLE_VALUE || maxLen <= 0 )
+		return 0;
+
+	if( win_pipe_connecting )
+	{
+		if( WaitForSingleObject( win_pipe_event, 0 ) != WAIT_OBJECT_0 )
+			return 0;
+		win_pipe_connecting = qfalse;
+		if( GetOverlappedResult( win_pipe, &win_pipe_ov, &got, FALSE ) )
+		{
+			win_pipe_connected = qtrue;
+		}
+		else
+		{
+			DWORD err = GetLastError();
+			if( err == ERROR_PIPE_CONNECTED || err == ERROR_NO_DATA )
+			{
+				win_pipe_connected = qtrue;
+			}
+			else
+			{
+				DisconnectNamedPipe( win_pipe );
+				Sys_PipeListen();
+				return 0;
+			}
+		}
+	}
+
+	if( !win_pipe_connected )
+	{
+		Sys_PipeListen();
+		if( !win_pipe_connected )
+			return 0;
+	}
+
+	if( !PeekNamedPipe( win_pipe, NULL, 0, NULL, &avail, NULL ) )
+	{
+		DisconnectNamedPipe( win_pipe );
+		Sys_PipeListen();
+		return 0;
+	}
+	if( avail == 0 )
+		return 0;
+
+	if( (int)avail > maxLen )
+		avail = (DWORD)maxLen;
+
+	Com_Memset( &win_pipe_ov, 0, sizeof( win_pipe_ov ) );
+	win_pipe_ov.hEvent = win_pipe_event;
+	ResetEvent( win_pipe_event );
+	if( !ReadFile( win_pipe, buf, avail, &got, &win_pipe_ov ) )
+	{
+		if( GetLastError() != ERROR_IO_PENDING || !GetOverlappedResult( win_pipe, &win_pipe_ov, &got, TRUE ) )
+		{
+			DisconnectNamedPipe( win_pipe );
+			Sys_PipeListen();
+			return 0;
+		}
+	}
+	return (int)got;
+}
+
+void Sys_PipeClose( void )
+{
+	if( win_pipe != INVALID_HANDLE_VALUE )
+	{
+		CancelIo( win_pipe );
+		DisconnectNamedPipe( win_pipe );
+		CloseHandle( win_pipe );
+		win_pipe = INVALID_HANDLE_VALUE;
+	}
+	if( win_pipe_event )
+	{
+		CloseHandle( win_pipe_event );
+		win_pipe_event = NULL;
+	}
+	win_pipe_connected  = qfalse;
+	win_pipe_connecting = qfalse;
+}
+
 /*
 ==============
 Sys_Cwd

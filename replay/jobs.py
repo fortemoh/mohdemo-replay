@@ -133,7 +133,7 @@ def file_name(pattern: str, demo: str, start: int, player: str) -> str:
     values = {"demo": demo, "start": clock(start).replace(":", "-"), "player": player,
               "date": datetime.now().strftime("%Y-%m-%d %H-%M")}
     name = re.sub(r"\{(demo|start|player|date)\}", lambda match: values[match[1]], pattern)
-    name = re.sub(r'[/\\:*?"<>|\x00-\x1f]', "", name).strip().lstrip(".")
+    name = re.sub(r'[/\\:*?"<>|\x00-\x1f]', "", name).strip().lstrip(".").rstrip(". ")
     return name.encode()[:200].decode(errors="ignore") or "video"  # a file's name can't be over 255 bytes
 
 

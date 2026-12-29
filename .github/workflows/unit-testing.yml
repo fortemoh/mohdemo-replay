@@ -87,3 +87,124 @@ jobs:
       run: |
         cd "${{github.workspace}}/build"
         ctest -C Debug --output-on-failure
+
+  windows:
+    name: "Running unit tests (Windows)"
+    runs-on: windows-2025
+    environment: "testing"
+    env:
+      flexbison-branch: 'v2.5.25'
+      sdl3-branch: 'release-3.4.18'
+
+    steps:
+    - name: Cache Flex/Bison
+      id: cache-flexbison
+      uses: actions/cache@v4
+      with:
+        path: 'thirdparties/winflexbison-install'
+        key: ${{ runner.os }}-x64-flexbison-${{ env.flexbison-branch }}-v2
+
+    - name: Install Flex/Bison
+      if: steps.cache-flexbison.outputs.cache-hit != 'true'
+      working-directory: ${{github.workspace}}
+      run: |
+        mkdir thirdparties && cd thirdparties
+        git clone --depth 1 --single-branch --branch ${{ env.flexbison-branch }} https://github.com/lexxmark/winflexbison.git
+        cmake -B winflexbison-build -DCMAKE_INSTALL_PREFIX='${{github.workspace}}/thirdparties/winflexbison-install' -DCMAKE_POLICY_VERSION_MINIMUM="3.5" ./winflexbison
+        cmake --build winflexbison-build --config Release --parallel
+        cmake --install winflexbison-build --config Release
+
+    - name: Settings
+      working-directory: ${{github.workspace}}
+      run: |
+        echo "CMAKE_GENERATOR=Ninja Multi-Config" >> $env:GITHUB_ENV
+        echo "CC=cl.exe" >> $env:GITHUB_ENV
+        echo "CXX=cl.exe" >> $env:GITHUB_ENV
+        pushd "$($env:PROGRAMFILES)\Microsoft Visual Studio\*\*\VC\Auxiliary\Build"
+        cmd /c "vcvarsall.bat x64 & set" | ForEach-Object {
+          if ($_ -match "=") {
+            $var = $_.split("=", 2);
+            echo "$($var[0])=$($var[1])" >> $env:GITHUB_ENV
+          }
+        }
+        popd
+
+    - name: Cache Required Packages
+      id: cache-required-packages
+      uses: actions/cache@v4
+      with:
+        path: 'C:\Packages'
+        key: ${{ runner.os }}-x64-required-packages-v1
+
+    - name: Install required packages
+      if: steps.cache-required-packages.outputs.cache-hit != 'true'
+      run: |
+        $DownloadPath="$($env:USERPROFILE)\Downloads"
+        Invoke-WebRequest "https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-win.zip" -OutFile "$DownloadPath\ninja-win.zip"
+        Expand-Archive -Path "$DownloadPath\ninja-win.zip" -DestinationPath "C:\Packages\ninja"
+
+    - name: Setup required packages path
+      run: |
+        $env:PATH += ";C:\Packages\ninja;"
+        echo "PATH=$($env:PATH)" >> $env:GITHUB_ENV
+
+    - name: Cache SDL3
+      id: cache-sdl3
+      uses: actions/cache@v4
+      with:
+        path: 'thirdparties/SDL3/install'
+        key: ${{ runner.os }}-x64-sdl3-${{ env.sdl3-branch }}-v1
+
+    - name: Checkout SDL3
+      if: steps.cache-sdl3.outputs.cache-hit != 'true'
+      uses: actions/checkout@v4
+      with:
+        repository: 'libsdl-org/SDL'
+        path: 'thirdparties/SDL3'
+        ref: '${{ env.sdl3-branch }}'
+
+    - name: Configure and install SDL3
+      if: steps.cache-sdl3.outputs.cache-hit != 'true'
+      working-directory: ${{github.workspace}}/thirdparties/SDL3
+      run: |
+        cmake -B ./build `
+        -DSDL_TESTS=OFF `
+        -DSDL_EXAMPLES=OFF `
+        -DCMAKE_INSTALL_PREFIX='${{github.workspace}}/thirdparties/SDL3/install'
+        cmake --build ./build --config Release --parallel
+        cmake --install ./build --config Release
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install PySide6
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install PySide6
+
+    - uses: actions/checkout@v4
+      with:
+        path: 'source'
+
+    - name: Configure CMake
+      working-directory: ${{github.workspace}}
+      run: |
+        cmake -B ./build `
+        -DCMAKE_INSTALL_PREFIX='${{github.workspace}}/install' `
+        -DBISON_EXECUTABLE='${{github.workspace}}/thirdparties/winflexbison-install/win_bison.exe' `
+        -DFLEX_EXECUTABLE='${{github.workspace}}/thirdparties/winflexbison-install/win_flex.exe' `
+        -DUSE_INTERNAL_SDL=OFF `
+        -DSDL3_DIR='${{github.workspace}}/thirdparties/SDL3/install/cmake' `
+        -DBUILD_RENDERER_VULKAN=OFF `
+        ./source
+
+    - name: Build
+      working-directory: ${{github.workspace}}
+      run: |
+        cmake --build ${{github.workspace}}/build --config Debug --parallel
+
+    - name: Test
+      working-directory: ${{github.workspace}}/build
+      run: |
+        ctest -C Debug --output-on-failure

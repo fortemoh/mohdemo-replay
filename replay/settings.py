@@ -3,6 +3,7 @@
 import os
 import re
 import shutil
+import sys
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QStandardPaths
@@ -23,7 +24,17 @@ STRETCHED_FILTER = "scale=1920:1080:flags=lanczos,setsar=1"
 CODECS = {
     "H.264": "-c:v libx264 -preset medium -crf {crf} -pix_fmt yuv420p",
     "H.265": "-c:v libx265 -preset medium -crf {crf} -pix_fmt yuv420p -tag:v hvc1",
-    "Hardware H.264": "-vaapi_device /dev/dri/renderD128 -vf format=nv12,hwupload -c:v h264_vaapi -qp {crf}",
+    **(
+        {
+            "Hardware H.264 (NVENC)": "-c:v h264_nvenc -preset p5 -cq {crf} -pix_fmt yuv420p",
+            "Hardware H.264 (AMF)": "-c:v h264_amf -quality balanced -rc cqp -qp_i {crf} -qp_p {crf} -pix_fmt yuv420p",
+            "Hardware H.264 (QSV)": "-c:v h264_qsv -global_quality {crf} -pix_fmt nv12",
+        }
+        if sys.platform == "win32"
+        else {
+            "Hardware H.264": "-vaapi_device /dev/dri/renderD128 -vf format=nv12,hwupload -c:v h264_vaapi -qp {crf}",
+        }
+    ),
 }
 
 # words a video can be flagged for, starred out of names and messages
@@ -129,7 +140,8 @@ class Settings:
 
 
 def config_path(name: str) -> str:
-    base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericConfigLocation)
+    base = os.environ.get("MOHREPLAY_CONFIG_DIR") or QStandardPaths.writableLocation(
+        QStandardPaths.StandardLocation.GenericConfigLocation)
     return os.path.join(base, "mohreplay", name)
 
 

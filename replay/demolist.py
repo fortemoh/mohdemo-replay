@@ -1,7 +1,8 @@
 """The demos listed, in their folders."""
 
 import os
-from datetime import datetime
+import posixpath
+from datetime import datetime, timezone
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QStyle, QTreeWidget, QTreeWidgetItem
@@ -16,10 +17,17 @@ PLAYER, DATE = 1, 6
 DEMO = Qt.ItemDataRole.UserRole
 
 
+def _format_date(timestamp: int) -> str:
+    try:
+        return datetime.fromtimestamp(timestamp).strftime("%Y-%m-%d %H:%M")
+    except (OSError, OverflowError, ValueError):
+        return datetime.fromtimestamp(timestamp, timezone.utc).strftime("%Y-%m-%d %H:%M")
+
+
 def columns(demo: Demo) -> list[str]:
     return [demo_name(demo.path), ", ".join(f"{player.name} ({player.count})" for player in demo.players),
             clock(demo.duration) if demo.duration else "", ", ".join(level.rsplit("/", 1)[-1] for level in demo.levels),
-            demo.recorder, RULES.get(demo.rules, ""), datetime.fromtimestamp(demo.date).strftime("%Y-%m-%d %H:%M")]
+            demo.recorder, RULES.get(demo.rules, ""), _format_date(demo.date)]
 
 
 def sort_key(demo: Demo, column: int) -> tuple:
@@ -72,14 +80,14 @@ class DemoList(QTreeWidget):
             item.setData(0, DEMO, demo)
             item.setToolTip(0, plain_tip("\n".join(filter(None, (
                 shown(demo.path), ", ".join(demo.levels), demo.server)))))
-            by_folder.setdefault(os.path.dirname(demo.path), []).append(item)
+            by_folder.setdefault(posixpath.dirname(demo.path.replace("\\", "/")), []).append(item)
         for folder in sorted(by_folder, key=str.lower):
             self._folder(folder)
         for folder, items in by_folder.items():
             self._folder(folder).addChildren(items)
         for folder, item in self._folders.items():
             inside = sum(len(items) for path, items in by_folder.items() if f"{path}/".startswith(f"{folder}/"))
-            item.setText(0, f"{shown(os.path.basename(folder))} ({inside:,})")
+            item.setText(0, f"{shown(posixpath.basename(folder))} ({inside:,})")
             item.setExpanded(folder not in self._folded)
         for path in selected & self._items.keys():
             self._items[path].setSelected(True)
@@ -99,7 +107,7 @@ class DemoList(QTreeWidget):
             item = self._folders[folder] = QTreeWidgetItem()
             item.setData(0, DEMO + 1, folder)
             item.setIcon(0, icon("folder", QStyle.StandardPixmap.SP_DirIcon))
-            self._folder(os.path.dirname(folder)).addChild(item)
+            self._folder(posixpath.dirname(folder)).addChild(item)
         return self._folders[folder]
 
     def picked(self) -> list[Demo]:

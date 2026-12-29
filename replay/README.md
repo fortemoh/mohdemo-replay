@@ -5,10 +5,11 @@ filters for the frags you want, and Record.
 
     python3 replay/mohreplay.py [--exe PROGRAM] [--game FOLDER] [--demos FOLDER] [DEMO]
 
-It needs Linux, Python 3.11, PySide6 and FFmpeg, and MoHAA Reloaded built from
-this repository, with `mohdemo` next to it. The first start asks for the game
-program (found by itself in `.cmake/RelWithDebInfo/`), the folder with the game
-files (the one with `main/Pak0.pk3`) and the folder with your demos.
+It runs on Linux and Windows, and needs Python 3.11, PySide6, FFmpeg, and MoHAA
+Reloaded built from this repository, with `mohdemo` (`mohdemo.exe` on Windows)
+next to it. The first start asks for the game program (found by itself in
+`.cmake/RelWithDebInfo/`), the folder with the game files (the one with
+`main/Pak0.pk3`) and the folder with your demos.
 
 ## Finding frags
 
@@ -35,8 +36,9 @@ Double-click a demo to watch it. The keys in the game window:
 | Down / Up | previous or next frag listed |
 | PgDn / PgUp | previous or next round |
 
-The settings you change in the game are kept in `~/.config/mohreplay`, for the
-next time. Nothing is written in the game's folder.
+The settings you change in the game are kept in `~/.config/mohreplay` on Linux
+(`%LOCALAPPDATA%\mohreplay` on Windows), for the next time. Nothing is written
+in the game's folder.
 
 ## Recording
 

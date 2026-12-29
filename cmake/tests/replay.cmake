@@ -2,7 +2,7 @@
 # The replay app, against a fake tool, game and FFmpeg (replay/tests)
 #
 
-find_program(PYTHON3_PROGRAM python3)
+find_program(PYTHON3_PROGRAM NAMES python3 python)
 if(PYTHON3_PROGRAM)
     execute_process(COMMAND ${PYTHON3_PROGRAM} -c "import PySide6.QtWidgets"
         RESULT_VARIABLE NO_PYSIDE6 OUTPUT_QUIET ERROR_QUIET)

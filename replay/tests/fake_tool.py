@@ -21,7 +21,7 @@ def read_demos(folder: bytes) -> tuple[dict, list]:
         for name in sorted(names):
             if name.lower().endswith((b".dm3", b".dm_8")):
                 file = os.path.join(root, name)
-                path = os.path.relpath(file, folder).decode("utf-8", "surrogateescape")
+                path = os.path.relpath(file, folder).replace(b"\\", b"/").decode("utf-8", "surrogateescape")
                 with open(file, encoding="utf-8") as opened:
                     demo = json.load(opened)
                 if "bad" in demo:
@@ -94,10 +94,28 @@ def tell(answer: dict) -> None:
     sys.stdout.buffer.flush()
 
 
+def _watch_parent() -> None:
+    if sys.platform != "win32":
+        return
+    import ctypes
+    import threading
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k32.WaitForSingleObject.restype = wintypes.DWORD
+    handle = k32.OpenProcess(0x00100000, False, os.getppid())
+    if handle:
+        threading.Thread(target=lambda: (k32.WaitForSingleObject(handle, 0xFFFFFFFF), os._exit(1)), daemon=True).start()
+
+
 def main() -> None:
+    _watch_parent()
     demos = {}
     for line in sys.stdin.buffer:
-        request, number, *values = line.rstrip(b"\n").decode("utf-8", "surrogateescape").split("\t")
+        request, number, *values = line.rstrip(b"\r\n").decode("utf-8", "surrogateescape").split("\t")
         if request == "open":
             folder = os.fsencode(values[0])
             if not os.path.isdir(folder):

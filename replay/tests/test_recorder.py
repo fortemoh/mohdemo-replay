@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import sys
 import time
 import unittest
 
@@ -93,6 +94,7 @@ class RecorderTest(Case):
         self.assertEqual((job.status, self.kept(job)), (Status.FAILED, ["part1.mp4"]))
         self.assertIn("couldn't start", job.error)
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX directory permissions")
     def test_clips_survive_a_move_that_fails(self):
         job = self.job(Clip(self.demo("a"), 0, 1000))
 
@@ -110,6 +112,7 @@ class RecorderTest(Case):
 
     # it recorded into /tmp when it couldn't write in the folder chosen
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX directory permissions")
     def test_a_folder_that_cant_be_written_is_told_at_once(self):
         os.makedirs(self.path("videos"))
         os.chmod(self.path("videos"), 0o500)
@@ -118,6 +121,15 @@ class RecorderTest(Case):
         self.record(job)
         self.assertEqual((job.status, job.error),
                          (Status.FAILED, f"Can't write in {self.path('videos')}: Permission denied"))
+        self.assertEqual((os.listdir(self.path("tmp")), self.commands()), ([], []))
+
+    def test_an_unwritable_output_folder_is_told_at_once(self):
+        with open(self.path("videos"), "w", encoding="utf-8") as file:
+            file.write("not a folder")
+        job = self.job(Clip(self.demo("a"), 0, 1000))
+        self.record(job)
+        self.assertEqual(job.status, Status.FAILED)
+        self.assertTrue(job.error.startswith(f"Can't write in {self.path('videos')}: "))
         self.assertEqual((os.listdir(self.path("tmp")), self.commands()), ([], []))
 
     # it hid why the only clip of a video failed
@@ -266,7 +278,7 @@ class RecorderTest(Case):
         self.record(job)
         self.assertEqual(job.status, Status.FAILED)
         self.assertIn("FFmpeg only joined 1 of 4 seconds", job.error)
-        os.rename(broken + ".whole", broken)
+        os.replace(broken + ".whole", broken)
         self.record(job)
         self.assertEqual((job.status, job.error), (Status.DONE, ""))
 

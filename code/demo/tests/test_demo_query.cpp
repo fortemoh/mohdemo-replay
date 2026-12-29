@@ -27,13 +27,24 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "demo_test.h"
 #include "demo_writer.h"
 
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
 
-#include <sys/wait.h>
-#include <unistd.h>
+#ifdef _WIN32
+#    ifndef WIN32_LEAN_AND_MEAN
+#        define WIN32_LEAN_AND_MEAN
+#    endif
+#    ifndef NOMINMAX
+#        define NOMINMAX
+#    endif
+#    include <windows.h>
+#else
+#    include <sys/wait.h>
+#    include <unistd.h>
+#endif
 
 enum { NOBODY, PSTN, BOB, QUOTED };
 
@@ -105,11 +116,12 @@ static void TestPacking()
 
 static void TestCache(const std::filesystem::path& file)
 {
-    const std::string packed = Demo_PackIndex(Demo());
+    const std::string fileStr = file.string();
+    const std::string packed  = Demo_PackIndex(Demo());
 
     {
-        DemoCache cache(file);
-        DemoCache other(file); // of another tool
+        DemoCache cache(fileStr);
+        DemoCache other(fileStr); // of another tool
 
         CHECK(!cache.Find("a.dm3", {1, 2}));
         cache.Add("a.dm3", {1, 2}, "old");
@@ -123,31 +135,34 @@ static void TestCache(const std::filesystem::path& file)
     // stopped as it wrote the last one
     std::filesystem::resize_file(file, std::filesystem::file_size(file) - 1);
     {
-        DemoCache cache(file);
+        DemoCache cache(fileStr);
 
         CHECK_EQUAL(*cache.Find("a.dm3", {1, 3}), packed);
         CHECK(cache.Find("b.dm3", {5, 6}));
         CHECK(!cache.Find("c.dm3", {7, 8}));
         cache.Add("c.dm3", {7, 8}, "c");
     }
-    CHECK_EQUAL(*DemoCache(file).Find("c.dm3", {7, 8}), "c");
+    CHECK_EQUAL(*DemoCache(fileStr).Find("c.dm3", {7, 8}), "c");
 
     // of another version
-    std::ofstream(file) << "mohdemo index 0\nsomething else";
-    CHECK(!DemoCache(file).Find("a.dm3", {1, 3}));
-    DemoCache(file).Add("a.dm3", {1, 3}, packed);
-    CHECK_EQUAL(*DemoCache(file).Find("a.dm3", {1, 3}), packed);
+    {
+        std::ofstream out(file, std::ios::binary);
+        out << "mohdemo index 0\nsomething else";
+    }
+    CHECK(!DemoCache(fileStr).Find("a.dm3", {1, 3}));
+    DemoCache(fileStr).Add("a.dm3", {1, 3}, packed);
+    CHECK_EQUAL(*DemoCache(fileStr).Find("a.dm3", {1, 3}), packed);
 
     try {
-        DemoCache cache(file / "in a file");
+        DemoCache cache((file / "in a file").string());
         CHECK(!"a cache that can't be written throws");
     } catch (const std::system_error&) {}
 }
 
 static std::string Answer(const std::vector<std::string>& fields)
 {
-    const std::string              packed = Demo_PackIndex(Demo());
-    const std::vector<DemoEntry>   demos  = {
+    const std::string            packed = Demo_PackIndex(Demo());
+    const std::vector<DemoEntry> demos  = {
         {"clan/some game.dm3", 1234, &packed},
         {"not indexed.dm3",    1235, nullptr}
     };
@@ -255,6 +270,79 @@ static void TestTool(const std::filesystem::path& folder, const char *tool)
         std::ofstream(demos / name, std::ios::binary) << writer.data;
     }
 
+#ifdef _WIN32
+    SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, TRUE};
+    HANDLE              inRead = NULL, inWrite = NULL, outRead = NULL, outWrite = NULL;
+    CHECK(CreatePipe(&inRead, &inWrite, &sa, 0) && CreatePipe(&outRead, &outWrite, &sa, 0));
+    SetHandleInformation(inWrite, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(outRead, HANDLE_FLAG_INHERIT, 0);
+
+    std::string cmd = std::string("\"") + tool + "\" serve \"" + (folder / "tool-indexes").string() + "\"";
+    std::vector<char> mutableCmd(cmd.begin(), cmd.end());
+    mutableCmd.push_back('\0');
+
+    STARTUPINFOA        si = {};
+    PROCESS_INFORMATION pi = {};
+    si.cb         = sizeof(si);
+    si.dwFlags    = STARTF_USESTDHANDLES;
+    si.hStdInput  = inRead;
+    si.hStdOutput = outWrite;
+    si.hStdError  = GetStdHandle(STD_ERROR_HANDLE);
+    CHECK(CreateProcessA(NULL, mutableCmd.data(), NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi));
+    CloseHandle(inRead);
+    CloseHandle(outWrite);
+    CloseHandle(pi.hThread);
+
+    std::string pending;
+    const auto  send = [&](const std::string& text) {
+        DWORD written = 0;
+        CHECK(WriteFile(inWrite, text.data(), static_cast<DWORD>(text.size()), &written, NULL)
+              && written == text.size());
+    };
+    const auto readLine = [&]() -> std::string {
+        while (true) {
+            const size_t nl = pending.find('\n');
+            if (nl != pending.npos) {
+                std::string line = pending.substr(0, nl);
+                if (!line.empty() && line.back() == '\r') {
+                    line.pop_back();
+                }
+                pending.erase(0, nl + 1);
+                return line;
+            }
+            char  chunk[1024];
+            DWORD got = 0;
+            if (!ReadFile(outRead, chunk, sizeof(chunk), &got, NULL) || !got) {
+                return "";
+            }
+            pending.append(chunk, got);
+        }
+    };
+
+    send("open\t1\t" + demos.string() + "\n");
+    CHECK_EQUAL(readLine(), "{\"id\":\"1\",\"demos\":3}");
+
+    std::string indexed;
+    do {
+        indexed = readLine();
+    } while (!indexed.empty() && indexed.find("\"done\":3,\"total\":3") == indexed.npos);
+    CHECK_EQUAL(indexed, "{\"event\":\"indexed\",\"done\":3,\"total\":3,\"failed\":[]}");
+
+    send("query\t2\tshort=1\n");
+    const std::string listed = readLine();
+    CHECK(listed.find("\"path\":\"a.dm3\"") != listed.npos);
+    CHECK(listed.find("\"path\":\"b.dm_8\"") != listed.npos);
+    CHECK(listed.find("\"path\":\"c.DM_8\"") != listed.npos);
+    CHECK(listed.find("note.txt") == listed.npos);
+    CHECK(listed.find("skip.dm_8") == listed.npos);
+
+    CloseHandle(inWrite);
+    CloseHandle(outRead);
+    CHECK_EQUAL(WaitForSingleObject(pi.hProcess, 10000), WAIT_OBJECT_0);
+    DWORD exitCode = 1;
+    CHECK(GetExitCodeProcess(pi.hProcess, &exitCode) && exitCode == 0);
+    CloseHandle(pi.hProcess);
+#else
     int   in[2], out[2];
     pid_t process;
 
@@ -317,18 +405,18 @@ static void TestTool(const std::filesystem::path& folder, const char *tool)
     int status = 0;
     CHECK_EQUAL(waitpid(process, &status, 0), process);
     CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+#endif
 }
 
 int main(int argc, char **argv)
 {
-    std::string folder = (std::filesystem::temp_directory_path() / "test_demo_queryXXXXXX").string();
+    const auto unique = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() / ("test_demo_query-" + std::to_string(unique));
 
-    if (!mkdtemp(folder.data())) {
-        perror(folder.c_str());
-        return 1;
-    }
+    std::filesystem::create_directories(folder);
     TestPacking();
-    TestCache(std::filesystem::path(folder) / "indexes");
+    TestCache(folder / "indexes");
     TestQueries();
     TestShortDemos();
     TestClips();

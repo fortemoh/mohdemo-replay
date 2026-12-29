@@ -1,6 +1,7 @@
 """The client of the tool, with a fake one."""
 
 import os
+import sys
 import unittest
 
 from replay.tool import Demo, Filter, Tool
@@ -31,7 +32,7 @@ class ToolTest(Case):
         return answers[0]
 
     def open(self) -> int:
-        return self.ask(self.tool.open, self.path("bin", "mohdemo"), self.settings.demos)
+        return self.ask(self.tool.open, self.bin_path("mohdemo"), self.settings.demos)
 
     def test_lists_plans_and_tells_what_failed(self):
         self.demo("a", kills=KILLS)
@@ -57,7 +58,7 @@ class ToolTest(Case):
         self.assertEqual([(demo.frags, demo.players[0].name) for demo in listing.demos], [(1, "Mako")])
 
     def test_a_file_name_can_be_any_bytes(self):
-        path = self.demo(b"\xe9t\xe9 \xc3\xa9", kills=KILLS)
+        path = self.demo("été 日本語" if sys.platform == "win32" else b"\xe9t\xe9 \xc3\xa9", kills=KILLS)
         self.open()
         listing = self.ask(self.tool.query, Filter())
         clips = self.ask(self.tool.clips, listing.demos, Filter())

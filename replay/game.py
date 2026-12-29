@@ -1,12 +1,17 @@
 """A game process: its throwaway home folder, its commands and what it reports."""
 
+import contextlib
 import errno
 import json
 import os
 import shutil
+import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+
+if sys.platform == "win32":
+    import _winapi
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
@@ -19,6 +24,40 @@ CONFIG = os.path.join("configs", "omconfig.cfg")
 BINDS = {"PAUSE": "demopause", "LEFTARROW": "demoskip -5", "RIGHTARROW": "demoskip 5",
          "UPARROW": "democlip next", "DOWNARROW": "democlip prev",
          "PGUP": "demoround next", "PGDN": "demoround prev"}
+
+
+def _link_file(src: str, dst: str) -> None:
+    """Places src at dst without requiring elevated privileges on Windows."""
+    if sys.platform != "win32":
+        os.symlink(src, dst)
+        return
+    try:
+        os.link(src, dst)
+    except OSError:
+        try:
+            os.symlink(src, dst)
+        except OSError:
+            shutil.copy2(src, dst)
+
+
+def _link_dir(src: str, dst: str) -> None:
+    """Links directory src at dst: symlink on Unix, NTFS junction on Windows."""
+    if sys.platform == "win32":
+        _winapi.CreateJunction(os.path.abspath(src), os.path.abspath(dst))
+    else:
+        os.symlink(src, dst)
+
+
+def _unlink_dir(path: str) -> None:
+    """Removes a directory link/junction without touching its target's files."""
+    if not os.path.lexists(path):
+        return
+    if sys.platform == "win32":
+        with contextlib.suppress(OSError):
+            os.rmdir(path)
+    else:
+        with contextlib.suppress(OSError):
+            os.unlink(path)
 
 
 def look_cvars(look: Look, blur: bool) -> dict[str, str]:
@@ -93,12 +132,13 @@ class Game(QObject):
         self._terminated = False
         self._home = tempfile.mkdtemp(prefix="mohreplay-")
         self._main = os.path.join(self._home, "main")
+        self._pipe = os.path.basename(self._home) if sys.platform == "win32" else PIPE
         self._poller = QTimer(self, interval=self.POLL, timeout=self._poll)
         self._quitter = QTimer(self, interval=self.QUIT_WAIT, timeout=self._insist)
         self._process = QProcess(self)
         self._process.setStandardOutputFile(QProcess.nullDevice())
         self._process.setStandardErrorFile(QProcess.nullDevice())
-        if videos:
+        if videos and sys.platform != "win32":
             environment = QProcessEnvironment.systemEnvironment()
             environment.insert("SDL_VIDEO_DRIVER", "offscreen")
             self._process.setProcessEnvironment(environment)
@@ -122,7 +162,7 @@ class Game(QObject):
         a file's can be any bytes, and what's in a command can't."""
         self._plays += 1
         self._demo = f"d{self._plays}"
-        os.symlink(demo, os.path.join(self._main, "demos", f"{self._demo}.dm3"))
+        _link_file(demo, os.path.join(self._main, "demos", f"{self._demo}.dm3"))
         self._then = [self._clip_list(clips, whole), *([f"demovideo {video}"] if video else [])]
         self._ends = ((lambda state: not state.recording) if video else
                       (lambda state: state.over and not whole))
@@ -166,15 +206,18 @@ class Game(QObject):
         os.makedirs(os.path.join(self._main, "configs"))
         os.mkdir(os.path.join(self._main, "demos"))
         if self._videos:
-            os.symlink(self._videos, os.path.join(self._main, "videos"))
+            _link_dir(self._videos, os.path.join(self._main, "videos"))
         if os.path.isfile(config_path("omconfig.cfg")):
             shutil.copyfile(config_path("omconfig.cfg"), os.path.join(self._main, CONFIG))
         own = os.path.join(self._files, "main", "autoexec.cfg")
         if os.path.isfile(own):
             shutil.copyfile(own, os.path.join(self._main, "autoexec.cfg"))
+        extra = {"com_pipefile": self._pipe}
+        if self._videos and sys.platform == "win32":
+            extra |= {"r_hidden": "1", "r_noborder": "1", "in_nograb": "1"}
         with open(os.path.join(self._main, "autoexec.cfg"), "a", encoding="utf-8") as file:
             file.write("\n")
-            for name, value in (self.cvars | {"com_pipefile": PIPE}).items():
+            for name, value in (self.cvars | extra).items():
                 file.write('set {} "{}"\n'.format(name, value.replace('"', "")))
             file.writelines(f'bind {key} "{command}"\n' for key, command in BINDS.items())
 
@@ -195,7 +238,10 @@ class Game(QObject):
         if not self._outbox:
             return
         try:
-            pipe = os.open(os.path.join(self._main, PIPE), os.O_WRONLY | os.O_NONBLOCK)
+            if sys.platform == "win32":
+                pipe = os.open(rf"\\.\pipe\{self._pipe}", os.O_WRONLY | os.O_BINARY)
+            else:
+                pipe = os.open(os.path.join(self._main, self._pipe), os.O_WRONLY | os.O_NONBLOCK)
         except OSError:
             return
         try:
@@ -204,7 +250,7 @@ class Game(QObject):
                 del self._outbox[0]
                 self.answered = True
         except OSError as error:
-            if error.errno not in (errno.EAGAIN, errno.EPIPE):
+            if sys.platform != "win32" and error.errno not in (errno.EAGAIN, errno.EPIPE):
                 raise
         finally:
             os.close(pipe)
@@ -214,7 +260,7 @@ class Game(QObject):
         try:
             with open(os.path.join(self._main, "demostate.json"), encoding="utf-8", errors="replace") as file:
                 state = store.build(State, json.load(file))
-        except FileNotFoundError:
+        except (OSError, json.JSONDecodeError):
             return
         if state == self.state:
             return
@@ -250,6 +296,7 @@ class Game(QObject):
         self._ends = None
         if not self._videos:
             self._keep_config()
+        _unlink_dir(os.path.join(self._main, "videos"))
         shutil.rmtree(self._home, ignore_errors=True)
         self.exited.emit(why)
 

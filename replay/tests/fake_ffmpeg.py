@@ -5,17 +5,36 @@ call it a success, as FFmpeg does with a part it can't read."""
 
 import json
 import os
-import signal
 import sys
+import time
+
+
+def _watch_parent() -> None:
+    if sys.platform != "win32":
+        return
+    import ctypes
+    import threading
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k32.WaitForSingleObject.restype = wintypes.DWORD
+    handle = k32.OpenProcess(0x00100000, False, os.getppid())
+    if handle:
+        threading.Thread(target=lambda: (k32.WaitForSingleObject(handle, 0xFFFFFFFF), os._exit(1)), daemon=True).start()
 
 
 def main() -> None:
+    _watch_parent()
     mode = os.environ.get("FAKE_JOIN")
     if mode == "fails":
         sys.exit("parts.txt: No space left on device")
     if mode == "hangs":
         print("out_time_us=1000000", flush=True)
-        signal.pause()
+        while True:
+            time.sleep(60)
     with open(sys.argv[sys.argv.index("-i") + 1], encoding="ascii") as file:
         parts = [line.split("'")[1] for line in file]
     joined = {"frames": 0, "played": []}

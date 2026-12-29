@@ -2004,7 +2004,13 @@ void Com_Init( char *commandLine ) {
 	com_pipefile = Cvar_Get( "com_pipefile", "", CVAR_ARCHIVE|CVAR_LATCH );
 	if( com_pipefile->string[0] )
 	{
+#ifdef _WIN32
+		if( !Sys_PipeCreate( com_pipefile->string ) ) { // Replay:
+			Com_Printf( S_COLOR_YELLOW "WARNING: Could not create com_pipefile \\\\.\\pipe\\%s.\n", com_pipefile->string );
+		}
+#else
 		pipefile = FS_FCreateOpenPipeFile( com_pipefile->string );
+#endif
 	}
 
 	RecoverLostAutodialData();
@@ -2030,10 +2036,16 @@ void Com_ReadFromPipe( void )
 	static int accu = 0;
 	int read;
 
+#ifndef _WIN32
 	if( !pipefile )
 		return;
+#endif
 
+#ifdef _WIN32
+	while( ( read = Sys_PipeRead( buf + accu, (int)sizeof( buf ) - accu - 1 ) ) > 0 )
+#else
 	while( ( read = FS_Read( buf + accu, sizeof( buf ) - accu - 1, pipefile ) ) > 0 )
+#endif
 	{
 		char *brk = NULL;
 		int i;
@@ -2702,10 +2714,14 @@ void Com_Shutdown (void) {
 		com_journalFile = 0;
 	}
 
+#ifdef _WIN32
+	Sys_PipeClose(); // Replay:
+#else
 	if( pipefile ) {
 		FS_FCloseFile( pipefile );
 		FS_Remove_HomeData( com_pipefile->string );
     }
+#endif
 }
 
 qboolean Com_SanitizeName(const char* pszOldName, char* pszNewName, size_t bufferSize)

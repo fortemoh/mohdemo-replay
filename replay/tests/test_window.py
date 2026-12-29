@@ -1,9 +1,10 @@
 """The window, from the lists to the videos, with everything it runs faked."""
 
 import os
-import select
 import signal
 import subprocess
+import sys
+import time
 import unittest
 import zipfile
 
@@ -31,7 +32,7 @@ class WindowTest(Case):
         self.demo("a", kills=KILLS)
         self.demo("in/b", kills=KILLS[:1], rules="realism", levels=["obj/obj_team4"], recorder="Bob")
         self.demo("in/short", 60_000, kills=KILLS[:1])
-        for date, name in enumerate(("in/short", "in/b", "a")):
+        for date, name in enumerate(("in/short", "in/b", "a"), 1_000_000):
             os.utime(self.path("demos", name + ".dm3"), (date, date))
 
     def open(self) -> Window:
@@ -293,16 +294,37 @@ class Sorting(unittest.TestCase):
 class Launcher(Case):
     def test_starts_from_anywhere(self):
         script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mohreplay.py")
-        os.mkfifo(self.log)
-        log = os.open(self.log, os.O_RDWR)
-        self.addCleanup(os.close, log)
-        started = subprocess.Popen([script, "--exe", self.settings.exe, "--game", self.settings.game, "--demos",
-                                    self.settings.demos, self.demo("a")], cwd=self.home, start_new_session=True,
-                                   env=os.environ | {"TMPDIR": self.path("tmp")})
-        self.addCleanup(started.wait)
-        self.addCleanup(os.killpg, started.pid, signal.SIGKILL)  # and the game with it
-        self.assertTrue(select.select([log], [], [], 10)[0])
-        self.assertEqual(os.read(log, 8), b"demo d1\n")
+        kwargs = {"start_new_session": True} if sys.platform != "win32" else {}
+        started = subprocess.Popen(
+            [sys.executable, script, "--exe", self.settings.exe, "--game", self.settings.game, "--demos",
+             self.settings.demos, self.demo("a")],
+            cwd=self.home,
+            env=os.environ | {"TMPDIR": self.path("tmp"), "TEMP": self.path("tmp"), "TMP": self.path("tmp")},
+            **kwargs,
+        )
+
+        def stop_tree() -> None:
+            if sys.platform == "win32":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(started.pid)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                try:
+                    os.killpg(started.pid, signal.SIGKILL)  # and the game with it
+                except ProcessLookupError:
+                    pass
+            started.wait()
+        self.addCleanup(stop_tree)
+
+        deadline = time.monotonic() + 10
+        seen = b""
+        while time.monotonic() < deadline:
+            if os.path.exists(self.log):
+                with open(self.log, "rb") as file:
+                    seen = file.read()
+                if seen.startswith(b"demo d1\n"):
+                    break
+            time.sleep(0.02)
+        self.assertTrue(seen.startswith(b"demo d1\n"), f"expected demo d1 in log, got {seen!r}")
 
 
 class Skins(Case):

@@ -322,15 +322,21 @@ static void CL_DemoWriteState(void)
     if (text == written || (rest == writtenRest && Sys_Milliseconds() - writtenAt < 100)) {
         return;
     }
-    written     = text;
-    writtenRest = rest;
-    writtenAt   = Sys_Milliseconds();
 
     const std::string path = FS_BuildOSPath(Cvar_VariableString("fs_homedatapath"), "", "demostate.json");
     std::error_code   failed;
 
-    std::ofstream(path + ".tmp") << text << "\n";
+    {
+        std::ofstream out(path + ".tmp", std::ios::binary);
+        out << text << "\n";
+    }
     std::filesystem::rename(path + ".tmp", path, failed);
+    if (failed) {
+        return; // retry next frame if the reader has demostate.json open on Windows
+    }
+    written     = text;
+    writtenRest = rest;
+    writtenAt   = Sys_Milliseconds();
 }
 
 int CL_DemoFrame(int msec)

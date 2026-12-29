@@ -22,9 +22,9 @@ add_library(demo STATIC EXCLUDE_FROM_ALL
     ${SOURCE_DIR}/qcommon/common_light.c
 )
 
-# Lists the frags in demos for the replay app. It runs each demo in a process of
-# its own with fork.
-if(UNIX AND BUILD_CLIENT)
+# Lists the frags in demos for the replay app, running each demo in a process of
+# its own (fork on Unix, worker subprocess on Windows).
+if(BUILD_CLIENT)
     find_package(Threads REQUIRED)
     add_executable(mohdemo
         ${SOURCE_DIR}/demo/demo_tool.cpp
@@ -32,6 +32,9 @@ if(UNIX AND BUILD_CLIENT)
         ${SOURCE_DIR}/demo/demo_query.cpp
     )
     target_link_libraries(mohdemo PRIVATE demo Threads::Threads)
+    if(WIN32)
+        target_link_libraries(mohdemo PRIVATE shell32)
+    endif()
     set_output_dirs(mohdemo)
     install(TARGETS mohdemo DESTINATION ${INSTALL_BINDIR_FULL})
 endif()

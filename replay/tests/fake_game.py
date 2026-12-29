@@ -14,9 +14,148 @@ that never gets past 3 s of a video. Commands go to $FAKE_LOG, if set.
 
 import json
 import os
-import select
 import signal
 import sys
+import time
+
+if sys.platform == "win32":
+    import ctypes
+    import threading
+    from ctypes import wintypes
+
+    _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class _OVERLAPPED(ctypes.Structure):
+        _fields_ = [
+            ("Internal", ctypes.c_void_p),
+            ("InternalHigh", ctypes.c_void_p),
+            ("Offset", wintypes.DWORD),
+            ("OffsetHigh", wintypes.DWORD),
+            ("hEvent", wintypes.HANDLE),
+        ]
+
+    _k32.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+    _k32.CreateEventW.restype = wintypes.HANDLE
+    _k32.ResetEvent.argtypes = [wintypes.HANDLE]
+    _k32.ResetEvent.restype = wintypes.BOOL
+    _k32.CreateNamedPipeW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+        wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+    ]
+    _k32.CreateNamedPipeW.restype = wintypes.HANDLE
+    _k32.ConnectNamedPipe.argtypes = [wintypes.HANDLE, ctypes.POINTER(_OVERLAPPED)]
+    _k32.ConnectNamedPipe.restype = wintypes.BOOL
+    _k32.GetOverlappedResult.argtypes = [wintypes.HANDLE, ctypes.POINTER(_OVERLAPPED),
+                                         ctypes.POINTER(wintypes.DWORD), wintypes.BOOL]
+    _k32.GetOverlappedResult.restype = wintypes.BOOL
+    _k32.PeekNamedPipe.argtypes = [
+        wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
+    ]
+    _k32.PeekNamedPipe.restype = wintypes.BOOL
+    _k32.ReadFile.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD,
+                              ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(_OVERLAPPED)]
+    _k32.ReadFile.restype = wintypes.BOOL
+    _k32.DisconnectNamedPipe.argtypes = [wintypes.HANDLE]
+    _k32.DisconnectNamedPipe.restype = wintypes.BOOL
+    _k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    _k32.WaitForSingleObject.restype = wintypes.DWORD
+    _k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _k32.OpenProcess.restype = wintypes.HANDLE
+    _k32.GetCurrentProcess.argtypes = []
+    _k32.GetCurrentProcess.restype = wintypes.HANDLE
+    _k32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    _k32.TerminateProcess.restype = wintypes.BOOL
+    _k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _k32.CloseHandle.restype = wintypes.BOOL
+
+    _INVALID_HANDLE = ctypes.c_void_p(-1).value
+    _PIPE_ACCESS_INBOUND = 0x00000001
+    _FILE_FLAG_OVERLAPPED = 0x40000000
+    _ERROR_IO_PENDING = 997
+    _ERROR_PIPE_CONNECTED = 535
+    _ERROR_NO_DATA = 232
+    _WAIT_OBJECT_0 = 0
+    _INFINITE = 0xFFFFFFFF
+    _SYNCHRONIZE = 0x00100000
+
+    def _watch_parent() -> None:
+        """Exits immediately if the wrapper cmd.exe is killed by QProcess.kill()."""
+        handle = _k32.OpenProcess(_SYNCHRONIZE, False, os.getppid())
+        if not handle:
+            return
+
+        def watch() -> None:
+            _k32.WaitForSingleObject(handle, _INFINITE)
+            os._exit(1)
+        threading.Thread(target=watch, daemon=True).start()
+
+    class _WinPipe:
+        def __init__(self, name: str):
+            self._event = _k32.CreateEventW(None, True, False, None)
+            self._pipe = _k32.CreateNamedPipeW(
+                rf"\\.\pipe\{name}", _PIPE_ACCESS_INBOUND | _FILE_FLAG_OVERLAPPED, 0, 1, 0, 65536, 0, None
+            )
+            if not self._pipe or self._pipe == _INVALID_HANDLE:
+                raise OSError(f"CreateNamedPipeW failed: {ctypes.get_last_error()}")
+            self._ov = _OVERLAPPED()
+            self._connected = False
+            self._connecting = False
+            self._listen()
+
+        def _listen(self) -> None:
+            self._ov = _OVERLAPPED(hEvent=self._event)
+            _k32.ResetEvent(self._event)
+            self._connected = False
+            self._connecting = False
+            if _k32.ConnectNamedPipe(self._pipe, ctypes.byref(self._ov)):
+                self._connected = True
+            else:
+                err = ctypes.get_last_error()
+                if err == _ERROR_IO_PENDING:
+                    self._connecting = True
+                elif err in (_ERROR_PIPE_CONNECTED, _ERROR_NO_DATA):
+                    self._connected = True
+
+        def read(self, wait_ms: int) -> bytes:
+            if self._connecting:
+                if _k32.WaitForSingleObject(self._event, wait_ms) != _WAIT_OBJECT_0:
+                    return b""
+                self._connecting = False
+                got = wintypes.DWORD(0)
+                if _k32.GetOverlappedResult(self._pipe, ctypes.byref(self._ov), ctypes.byref(got), False):
+                    self._connected = True
+                elif ctypes.get_last_error() in (_ERROR_PIPE_CONNECTED, _ERROR_NO_DATA):
+                    self._connected = True
+                else:
+                    _k32.DisconnectNamedPipe(self._pipe)
+                    self._listen()
+                    return b""
+            if not self._connected:
+                self._listen()
+                return b""
+            avail = wintypes.DWORD(0)
+            if not _k32.PeekNamedPipe(self._pipe, None, 0, None, ctypes.byref(avail), None):
+                _k32.DisconnectNamedPipe(self._pipe)
+                self._listen()
+                return b""
+            if not avail.value:
+                if wait_ms:
+                    time.sleep(wait_ms / 1000.0)
+                return b""
+            buf = ctypes.create_string_buffer(min(avail.value, 65536))
+            got = wintypes.DWORD(0)
+            ov = _OVERLAPPED(hEvent=self._event)
+            _k32.ResetEvent(self._event)
+            if not _k32.ReadFile(self._pipe, buf, len(buf), ctypes.byref(got), ctypes.byref(ov)):
+                if (ctypes.get_last_error() != _ERROR_IO_PENDING
+                        or not _k32.GetOverlappedResult(self._pipe, ctypes.byref(ov), ctypes.byref(got), True)):
+                    _k32.DisconnectNamedPipe(self._pipe)
+                    self._listen()
+                    return b""
+            return buf.raw[:got.value]
+else:
+    import select
 
 STEP = 500  # msec of a demo played at a time
 
@@ -49,23 +188,43 @@ class Game:
             path = os.path.join(self.main, "demostate.json")
             with open(path + ".new", "w", encoding="utf-8") as file:
                 json.dump(self.state, file)
+            for _ in range(20):
+                try:
+                    os.replace(path + ".new", path)
+                    return
+                except PermissionError:
+                    time.sleep(0.002)
             os.replace(path + ".new", path)
 
     def run(self) -> None:
-        pipe_path = os.path.join(self.main, self.cvars["com_pipefile"])
-        os.mkfifo(pipe_path)
-        pipe = os.open(pipe_path, os.O_RDWR | os.O_NONBLOCK)
         rest = b""
-        while True:
-            playing = self.state["demo"] and not self.state["paused"]
-            if select.select([pipe], [], [], 0.001 if playing else None)[0]:
-                rest += os.read(pipe, 65536)
-                *lines, rest = rest.split(b"\n")
-                for line in lines:
-                    self.command(line)
-            if self.state["demo"] and not self.state["paused"]:
-                self.play()
-            self.tell()
+        if sys.platform == "win32":
+            pipe = _WinPipe(self.cvars["com_pipefile"])
+            while True:
+                playing = bool(self.state["demo"] and not self.state["paused"])
+                chunk = pipe.read(1 if playing else 10)
+                if chunk:
+                    rest += chunk
+                    *lines, rest = rest.split(b"\n")
+                    for line in lines:
+                        self.command(line.rstrip(b"\r"))
+                if self.state["demo"] and not self.state["paused"]:
+                    self.play()
+                self.tell()
+        else:
+            pipe_path = os.path.join(self.main, self.cvars["com_pipefile"])
+            os.mkfifo(pipe_path)
+            pipe = os.open(pipe_path, os.O_RDWR | os.O_NONBLOCK)
+            while True:
+                playing = self.state["demo"] and not self.state["paused"]
+                if select.select([pipe], [], [], 0.001 if playing else None)[0]:
+                    rest += os.read(pipe, 65536)
+                    *lines, rest = rest.split(b"\n")
+                    for line in lines:
+                        self.command(line)
+                if self.state["demo"] and not self.state["paused"]:
+                    self.play()
+                self.tell()
 
     def command(self, line: bytes) -> None:
         if os.environ.get("FAKE_LOG"):
@@ -90,7 +249,8 @@ class Game:
         path = os.path.join(self.main, "demos", name + ".dm3")
         try:
             with open(path, encoding="utf-8") as file:
-                self.demo = json.load(file) | {"path": os.path.realpath(path)}
+                loaded = json.load(file)
+                self.demo = loaded | {"path": loaded.get("source") or os.path.realpath(path)}
         except OSError:
             self.state["error"] = f"couldn't open demos/{name}.dm3"
             return
@@ -167,10 +327,13 @@ class Game:
         if self.goes_wrong("crash"):
             self.tell()
             self.end_video()
+            if sys.platform == "win32":
+                _k32.TerminateProcess(_k32.GetCurrentProcess(), 0xC0000005)
             os.kill(os.getpid(), signal.SIGKILL)
         if self.goes_wrong("hang"):
             self.tell()
-            signal.pause()
+            while True:
+                time.sleep(60)
         if to == int(end):
             self.go_to_clip(state["clip"] + 1)
 
@@ -183,10 +346,12 @@ class Game:
 
 
 def main() -> None:
+    if sys.platform == "win32":
+        _watch_parent()
     mode = os.environ.get("FAKE_GAME")
     if mode == "broken":
         sys.exit(3)
-    if mode == "deaf":
+    if mode == "deaf" and hasattr(signal, "SIGTERM"):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
     Game(sys.argv[1:]).run()
 

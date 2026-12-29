@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -12,6 +13,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 from PySide6.QtCore import QEventLoop, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+import replay.window  # noqa: E402
 from replay.game import Game  # noqa: E402
 from replay.jobs import Clip, Job  # noqa: E402
 from replay.settings import Encoding, Look, Settings, config_path  # noqa: E402
@@ -29,17 +31,29 @@ class Case(unittest.TestCase):
         self.home = tempfile.mkdtemp(prefix="mohreplay-test-")
         self.addCleanup(shutil.rmtree, self.home, ignore_errors=True)
         self.log = self.path("commands.log")
-        self.setenv(XDG_CONFIG_HOME=self.path("config"), XDG_CACHE_HOME=self.path("cache"), FAKE_LOG=self.log)
+        self.setenv(MOHREPLAY_CONFIG_DIR=self.path("config"), XDG_CONFIG_HOME=self.path("config"),
+                    XDG_CACHE_HOME=self.path("cache"), FAKE_LOG=self.log)
         tempfile.tempdir = self.path("tmp")
         self.addCleanup(setattr, tempfile, "tempdir", None)
         for folder in ("bin", "files/main", "demos", "tmp", "config", "cache"):
             os.makedirs(self.path(folder))
         for name, fake in (("mohreloaded", "fake_game.py"), ("mohdemo", "fake_tool.py"), ("ffmpeg", "fake_ffmpeg.py")):
-            os.symlink(os.path.join(FAKES, fake), self.path("bin", name))
-        self.settings = Settings(exe=self.path("bin", "mohreloaded"), game=self.path("files"), demos=self.path("demos"),
-                                 encoding=Encoding(ffmpeg=self.path("bin", "ffmpeg")))
+            script = os.path.join(FAKES, fake)
+            if sys.platform == "win32":
+                with open(self.path("bin", name + ".cmd"), "w", encoding="utf-8") as launcher:
+                    launcher.write(f'@echo off\n"{sys.executable}" -u "{script}" %*\nexit /b %ERRORLEVEL%\n')
+            else:
+                os.symlink(script, self.path("bin", name))
+        if sys.platform == "win32":
+            self.addCleanup(setattr, replay.window, "TOOL", replay.window.TOOL)
+            replay.window.TOOL = "mohdemo.cmd"
+        self.settings = Settings(exe=self.bin_path("mohreloaded"), game=self.path("files"), demos=self.path("demos"),
+                                 encoding=Encoding(ffmpeg=self.bin_path("ffmpeg")))
         self.settings.record.folder = self.path("videos")
         self.assertTrue(config_path("").startswith(self.home))
+
+    def bin_path(self, name: str) -> str:
+        return self.path("bin", name + (".cmd" if sys.platform == "win32" else ""))
 
     def path(self, *parts: str) -> str:
         return os.path.join(self.home, *parts)
@@ -56,6 +70,7 @@ class Case(unittest.TestCase):
         path = os.path.join(self.settings.demos, os.fsdecode(name) + ".dm3")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         demo = {"duration": duration, "recorder": "pstn", "levels": ["dm/mohdm2"], "rules": "default",
+                "source": path,
                 "kills": [dict(zip(("time", "killer", "victim", "weapon", "from"), kill)) for kill in kills]}
         with open(path, "w", encoding="utf-8") as file:
             json.dump(demo | more, file)

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from .settings import config_path, load_settings
 from .window import Window
 
-GAME = "mohreloaded"
+GAME = "mohreloaded.exe" if sys.platform == "win32" else "mohreloaded"
 
 
 def main() -> int:

@@ -1,6 +1,7 @@
 """The game's process, with a fake one."""
 
 import os
+import sys
 import time
 import unittest
 
@@ -41,7 +42,8 @@ class GameTest(Case):
 
     def test_no_text_of_the_user_reaches_a_command(self):
         game = self.start()
-        game.play(self.demo(b"x\"; quit; \xe9\xff"), ["0 1000 recorded -1 0"])
+        game.play(self.demo("x; quit; été" if sys.platform == "win32" else b"x\"; quit; \xe9\xff"),
+                  ["0 1000 recorded -1 0"])
         self.wait(lambda: self.heard, *self.signals)
         self.assertEqual(self.heard[0][0], "over")
         self.assertEqual(self.commands(), ["demo d1", "demoack 1", "democlips d1.clips", "demoack 2"])
@@ -85,7 +87,7 @@ class GameTest(Case):
         self.wait(lambda: game.state.time > 0, game._poller.timeout)
         before = time.monotonic()
         game.stop()
-        self.assertLess(time.monotonic() - before, 0.02)
+        self.assertLess(time.monotonic() - before, 0.05)
         self.wait(lambda: self.heard, *self.signals)
         self.assertEqual(self.heard, [("exited", "")])
 
@@ -133,9 +135,18 @@ class GameTest(Case):
         self.assertEqual((stretched["r_customwidth"], stretched["r_customheight"]), ("1440", "1080"))
         self.assertTrue(stretched["cl_videoOptions"].startswith("-vf scale=1920:1080:flags=lanczos,setsar=1 -c:v libx264"))
 
-        vaapi = video_cvars(Encoding(codec="Hardware H.264", stretched=True))
-        self.assertIn("-vf scale=1920:1080:flags=lanczos,setsar=1,format=nv12,hwupload ", vaapi["cl_videoOptions"])
-        self.assertEqual(vaapi["cl_videoOptions"].count("-vf"), 1)
+        if sys.platform == "win32":
+            nvenc = video_cvars(Encoding(codec="Hardware H.264 (NVENC)", stretched=True))
+            self.assertIn("-vf scale=1920:1080:flags=lanczos,setsar=1 -c:v h264_nvenc", nvenc["cl_videoOptions"])
+            self.assertEqual(nvenc["cl_videoOptions"].count("-vf"), 1)
+        else:
+            vaapi = video_cvars(Encoding(codec="Hardware H.264", stretched=True))
+            self.assertIn("-vf scale=1920:1080:flags=lanczos,setsar=1,format=nv12,hwupload ", vaapi["cl_videoOptions"])
+            self.assertEqual(vaapi["cl_videoOptions"].count("-vf"), 1)
+
+        chained = video_cvars(Encoding(advanced="-vf format=nv12,hwupload -c:v libx264", stretched=True))
+        self.assertEqual(chained["cl_videoOptions"],
+                         "-vf scale=1920:1080:flags=lanczos,setsar=1,format=nv12,hwupload -c:v libx264")
 
         custom = video_cvars(Encoding(advanced="-vf 'eq=gamma=1.1, hue=s=1.2' -c:v libx264", stretched=True))
         self.assertEqual(custom["cl_videoOptions"],

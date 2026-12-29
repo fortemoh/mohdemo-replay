@@ -47,6 +47,7 @@ SDL_Window *SDL_window = NULL;
 
 cvar_t *r_allowResize; // make window resizable
 cvar_t *r_centerWindow;
+cvar_t *r_hidden; // Replay: keep the window hidden (background video recording on Windows)
 
 /*
 ===============
@@ -350,8 +351,11 @@ static int VKimp_SetMode(int mode, qboolean fullscreen, qboolean noborder)
 
 	// shown with the mode set before the swapchain is made for it (SDL 2's
 	// SDL_ShowWindow waited for the window system)
-	SDL_ShowWindow( SDL_window );
-	SDL_SyncWindow( SDL_window );
+	if( !r_hidden->integer ) // Replay:
+	{
+		SDL_ShowWindow( SDL_window );
+		SDL_SyncWindow( SDL_window );
+	}
 
 	VKimp_DetectAvailableModes();
 
@@ -423,6 +427,7 @@ void VKimp_Init( void )
 	ri.Cvar_Get( "r_sdlDriver", "", CVAR_ROM );
 	r_allowResize = ri.Cvar_Get( "r_allowResize", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_centerWindow = ri.Cvar_Get( "r_centerWindow", "0", CVAR_ARCHIVE | CVAR_LATCH );
+	r_hidden = ri.Cvar_Get( "r_hidden", "0", CVAR_LATCH ); // Replay:
 
 	if( ri.Cvar_VariableIntegerValue( "com_abnormalExit" ) )
 	{
@@ -460,7 +465,7 @@ success:
 
 	// a linear ramp set to see if hardware gamma is supported (Windows only,
 	// see sdl_gamma.c)
-	glConfig.deviceSupportsGamma = !r_ignorehwgamma->integer && VKimp_InitGamma( );
+	glConfig.deviceSupportsGamma = !r_ignorehwgamma->integer && !r_hidden->integer && VKimp_InitGamma( );
 
 	ri.Cvar_Get( "r_availableModes", "", CVAR_ROM );
 

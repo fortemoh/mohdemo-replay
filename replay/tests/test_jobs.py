@@ -3,6 +3,7 @@
 import csv
 import json
 import os
+import sys
 import unittest
 
 from replay import store
@@ -114,7 +115,7 @@ class Keeping(Case):
     def test_jobs_come_back_as_they_were(self):
         job = Job("label", "/v/a.mp4", clips(1, 2), Look(censor=False), Encoding(), Status.PAUSED, folder="/v/.p",
                   parts=[Part("part1.mp4", 60)], tries=3, done=1, resume_at=99)
-        job.clips[0].demo = os.fsdecode(b"/demos/\xe9t\xe9.dm3")
+        job.clips[0].demo = "/demos/été.dm3" if sys.platform == "win32" else os.fsdecode(b"/demos/\xe9t\xe9.dm3")
         store.save(self.path("queue.json"), [job])
         back, = store.read(list[Job], self.path("queue.json"), [])
         self.assertEqual(vars(back), vars(job))

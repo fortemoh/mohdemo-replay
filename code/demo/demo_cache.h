@@ -67,6 +67,10 @@ private:
     void Read();
 
     std::string                            path;
+#ifdef _WIN32
+    void                                  *file; // HANDLE
+#else
     int                                    file;
+#endif
     std::unordered_map<std::string, Entry> entries; // by the demo's path
 };

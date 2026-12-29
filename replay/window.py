@@ -1,6 +1,7 @@
 """The main window: ties the demos, the videos and the game together."""
 
 import os
+import sys
 from collections.abc import Callable
 from itertools import groupby
 
@@ -22,7 +23,7 @@ from .tool import Demo, Filter, Listing, Tool
 from .videos import Videos
 from .widgets import faint, on_click, record_icon
 
-TOOL = "mohdemo"  # next to the game
+TOOL = "mohdemo.exe" if sys.platform == "win32" else "mohdemo"  # next to the game
 
 
 class Window(QMainWindow):
@@ -120,7 +121,7 @@ class Window(QMainWindow):
 
     def open_folder(self) -> None:
         folder = self.settings.demos
-        self.filters.folder.setText(os.path.basename(folder) or "Choose the demos folder")
+        self.filters.folder.setText(os.path.basename(folder.rstrip("/\\")) or folder or "Choose the demos folder")
         self.filters.folder.setToolTip(folder)
         self._total, self._failed = 0, []
         self.demos.show_demos([])
@@ -162,8 +163,10 @@ class Window(QMainWindow):
         self._listing = listing
         self.filters.show_names(listing)
         self.demos.show_demos(listing.demos)
-        folders = {self.settings.demos, *(os.path.dirname(self._path(demo)) for demo in listing.demos)}
-        new = folders - set(self._watcher.directories())
+        folders = {os.path.normpath(self.settings.demos),
+                   *(os.path.normpath(os.path.dirname(self._path(demo))) for demo in listing.demos)}
+        watched = {os.path.normpath(folder) for folder in self._watcher.directories()}
+        new = folders - watched
         if new:
             self._watcher.addPaths([folder for folder in new if shown(folder) == folder])
 
