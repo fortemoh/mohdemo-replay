@@ -348,30 +348,6 @@ static void TestTool(const std::filesystem::path& folder, const char *tool)
             pending.append(chunk, got);
         }
     };
-
-    send("open\t1\t" + demos.string() + "\n");
-    CHECK_EQUAL(readLine(), "{\"id\":\"1\",\"demos\":3}");
-
-    std::string indexed;
-    do {
-        indexed = readLine();
-    } while (!indexed.empty() && indexed.find("\"done\":3,\"total\":3") == indexed.npos);
-    CHECK_EQUAL(indexed, "{\"event\":\"indexed\",\"done\":3,\"total\":3,\"failed\":[]}");
-
-    send("query\t2\tshort=1\n");
-    const std::string listed = readLine();
-    CHECK(listed.find("\"path\":\"a.dm3\"") != listed.npos);
-    CHECK(listed.find("\"path\":\"b.dm_8\"") != listed.npos);
-    CHECK(listed.find("\"path\":\"c.DM_8\"") != listed.npos);
-    CHECK(listed.find("note.txt") == listed.npos);
-    CHECK(listed.find("skip.dm_8") == listed.npos);
-
-    CloseHandle(inWrite);
-    CloseHandle(outRead);
-    CHECK_EQUAL(WaitForSingleObject(pi.hProcess, 10000), static_cast<DWORD>(WAIT_OBJECT_0));
-    DWORD exitCode = 1;
-    CHECK(GetExitCodeProcess(pi.hProcess, &exitCode) && exitCode == 0);
-    CloseHandle(pi.hProcess);
 #else
     int   in[2], out[2];
     pid_t process;
@@ -411,8 +387,14 @@ static void TestTool(const std::filesystem::path& folder, const char *tool)
         return line;
     };
 
-    fprintf(to, "open\t1\t%s\n", demos.c_str());
-    fflush(to);
+    const auto send = [&](const std::string& text)
+    {
+        fputs(text.c_str(), to);
+        fflush(to);
+    };
+#endif
+
+    send("open\t1\t" + demos.string() + "\n");
     CHECK_EQUAL(readLine(), "{\"id\":\"1\",\"demos\":3}");
 
     std::string indexed;
@@ -421,8 +403,7 @@ static void TestTool(const std::filesystem::path& folder, const char *tool)
     } while (!indexed.empty() && indexed.find("\"done\":3,\"total\":3") == indexed.npos);
     CHECK_EQUAL(indexed, "{\"event\":\"indexed\",\"done\":3,\"total\":3,\"failed\":[]}");
 
-    fprintf(to, "query\t2\tshort=1\n");
-    fflush(to);
+    send("query\t2\tshort=1\n");
     const std::string listed = readLine();
     CHECK(listed.find("\"path\":\"a.dm3\"") != listed.npos);
     CHECK(listed.find("\"path\":\"b.dm_8\"") != listed.npos);
@@ -430,6 +411,14 @@ static void TestTool(const std::filesystem::path& folder, const char *tool)
     CHECK(listed.find("note.txt") == listed.npos);
     CHECK(listed.find("skip.dm_8") == listed.npos);
 
+#ifdef _WIN32
+    CloseHandle(inWrite);
+    CloseHandle(outRead);
+    CHECK_EQUAL(WaitForSingleObject(pi.hProcess, 10000), static_cast<DWORD>(WAIT_OBJECT_0));
+    DWORD exitCode = 1;
+    CHECK(GetExitCodeProcess(pi.hProcess, &exitCode) && exitCode == 0);
+    CloseHandle(pi.hProcess);
+#else
     fclose(to);
     fclose(from);
     int status = 0;
