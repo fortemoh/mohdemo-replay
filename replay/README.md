@@ -72,7 +72,7 @@ in a hidden `.mohreplay-…` folder next to the video until the video is finishe
 
     python3 replay/mohreplay.py [--exe PROGRAM] [--game FOLDER] [--demos FOLDER] [DEMO]
 
-Running directly from a checkout needs Python 3.11+, PySide6, FFmpeg, and MoHAA
+Running directly from a checkout needs Python 3.12+, PySide6, FFmpeg, and MoHAA
 Reloaded built from this repository with `mohdemo` (`mohdemo.exe` on Windows)
 next to it (auto-detected in `.cmake/RelWithDebInfo/` or `build/RelWithDebInfo/`).
 

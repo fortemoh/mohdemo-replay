@@ -133,4 +133,4 @@ the playerstate has no one's number (`ENTITYNUM_NONE`), so that everyone is draw
 heard as another. `CL_HudPlayerState()` is the one the HUD is of. Health the demo
 doesn't have is `DEMO_NO_HEALTH`.
 
-Never tried: macOS, Windows, the app on a real desktop.
+Never tried: macOS, the app on a real desktop. Windows is only tested in CI.
