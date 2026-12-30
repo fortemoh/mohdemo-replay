@@ -239,6 +239,34 @@ static void TestShortDemos()
     CHECK_EQUAL(empty.End().find("{\"demos\":[],"), 0u);
 }
 
+// each demo keeps its own server's name, however many are looked at together
+static void TestServers()
+{
+    std::vector<std::string> packed;
+    std::vector<DemoEntry>   demos;
+    JsonObject               answer;
+
+    for (int i = 0; i < 4000; i++) {
+        DemoIndex index = Demo();
+
+        index.serverInfo = "\\sv_hostname\\Server " + std::to_string(i);
+        packed.push_back(Demo_PackIndex(index));
+    }
+    for (const std::string& one : packed) {
+        demos.push_back({"game.dm3", 0, &one});
+    }
+    Demo_AnswerQuery(answer, demos, {});
+
+    const std::string text = answer.End();
+    for (size_t at = 0, i = 0; i < packed.size(); i++) {
+        at = text.find("\"server\":\"Server " + std::to_string(i) + "\"", at);
+        if (at == text.npos) {
+            CHECK(!"a demo has its server's name");
+            break;
+        }
+    }
+}
+
 static void TestClips()
 {
     JsonObject answer;
@@ -269,6 +297,8 @@ static void TestTool(const std::filesystem::path& folder, const char *tool)
     for (const char *name : {"a.dm3", "b.dm_8", "c.DM_8", "note.txt", ".hidden/skip.dm_8"}) {
         std::ofstream(demos / name, std::ios::binary) << writer.data;
     }
+    std::error_code noLinks; // Windows doesn't let everyone make one
+    std::filesystem::create_symlink("loop.dm3", demos / "loop.dm3", noLinks);
 
 #ifdef _WIN32
     SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, TRUE};
@@ -419,6 +449,7 @@ int main(int argc, char **argv)
     TestCache(folder / "indexes");
     TestQueries();
     TestShortDemos();
+    TestServers();
     TestClips();
     if (argc > 1) {
         TestTool(folder, argv[1]);

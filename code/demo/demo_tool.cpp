@@ -324,7 +324,9 @@ static std::vector<DemoFile> FindDemos(const fs::path& folder)
     std::vector<DemoFile> demos;
 
     for (fs::recursive_directory_iterator it(folder, readable), end; it != end; ++it) {
-        if (it->is_directory()) {
+        std::error_code unknown; // a link in a loop isn't one, and no reason to list nothing
+
+        if (it->is_directory(unknown)) {
             const auto name = it->path().filename().native();
             if (!name.empty() && name[0] == '.') {
                 it.disable_recursion_pending();

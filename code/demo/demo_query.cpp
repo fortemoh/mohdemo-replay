@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
@@ -255,6 +256,14 @@ IsSearched(const DemoQuery& query, const std::string& path, const DemoIndex& ind
     return isSearched;
 }
 
+static std::string ServerName(const DemoIndex& index)
+{
+    static std::mutex                 one; // Info_ValueForKey's answer is in a buffer all threads share
+    const std::lock_guard<std::mutex> lock(one);
+
+    return Info_ValueForKey(index.serverInfo.c_str(), "sv_hostname");
+}
+
 static bool IsRecorder(const DemoQuery& query, const std::string& recorder)
 {
     const std::string clean = Demo_CleanName(recorder);
@@ -328,7 +337,7 @@ static Finding FindInDemo(const DemoEntry& demo, const DemoQuery& query)
                        .Text("recorder", finding.recorder)
                        .Json("levels", JsonList(index.levels, map))
                        .Text("rules", rules)
-                       .Text("server", Info_ValueForKey(index.serverInfo.c_str(), "sv_hostname"))
+                       .Text("server", ServerName(index))
                        .Number("frags", static_cast<int64_t>(frags.size()))
                        .Number("length", length)
                        .Json("players", NamesJson(players))
