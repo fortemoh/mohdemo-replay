@@ -65,7 +65,7 @@ static DemoIndex Demo()
         {0, {0, PSTN}, false}
     };
     index.rounds = {
-        {0, 90000, "Axis win!"},
+        {0, 90000},
         {95000}
     };
     for (const int time : {10000, 11000, 100000}) {
@@ -87,7 +87,6 @@ static void TestPacking()
     DemoIndex index = Demo();
 
     index.duration        = INT32_MAX;
-    index.truncated       = true;
     index.kills[2].time   = INT32_MAX;
     index.kills[1].killer = {-1, NOBODY};
     index.kills[1].idle   = 123456;
@@ -97,7 +96,6 @@ static void TestPacking()
     const DemoIndex   back   = Demo_UnpackIndex(packed);
     CHECK(Demo_PackIndex(back) == packed);
     CHECK_EQUAL(back.duration, INT32_MAX);
-    CHECK(back.truncated);
     CHECK(back.names == index.names);
     CHECK_EQUAL(back.levels[0].map, "obj/obj_team2");
     CHECK_EQUAL(back.levels[0].defaultTicks, 1000);

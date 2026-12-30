@@ -124,7 +124,6 @@ static void TestKills()
     const DemoKill& snipe = index.kills[0];
     CHECK_EQUAL(snipe.time, 430 * DemoWriter::FRAME);
     CHECK(snipe.weapon == DemoWeapon::Sniper);
-    CHECK_EQUAL(snipe.text, "Foe was sniped by Rec in the head");
     CHECK_EQUAL(snipe.scope, 31 * DemoWriter::FRAME);
     CHECK_EQUAL(snipe.speed, 50);
     CHECK_EQUAL(snipe.idle, 429 * DemoWriter::FRAME);
@@ -214,7 +213,6 @@ static void TestLevelsAndRounds()
     CHECK(!index.kills[0].teamKill);
     CHECK_EQUAL(index.rounds.size(), 3u);
     CHECK_EQUAL(index.rounds[0].end, 400 * DemoWriter::FRAME);
-    CHECK_EQUAL(index.rounds[0].result, "Axis win!");
     CHECK_EQUAL(index.rounds[1].start, 500 * DemoWriter::FRAME);
     CHECK_EQUAL(index.rounds[1].end, -1);
     CHECK_EQUAL(index.rounds[2].start, 550 * DemoWriter::FRAME);

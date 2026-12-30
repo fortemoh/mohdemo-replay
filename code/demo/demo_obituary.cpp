@@ -78,25 +78,6 @@ static const ObituaryWords obituaryWords[] = {
     {"levou uma snipada do",                          DemoWeapon::Sniper },
 };
 
-static const char *const weaponNames[] = {
-    "other", "pistol", "rifle", "sniper", "smg", "mg", "shotgun", "rocket", "grenade", "melee"};
-
-const char *Demo_WeaponName(DemoWeapon weapon)
-{
-    return weaponNames[static_cast<int>(weapon)];
-}
-
-std::optional<DemoWeapon> Demo_WeaponNamed(const std::string& name)
-{
-    for (size_t i = 0; i < ARRAY_LEN(weaponNames); i++) {
-        if (name == weaponNames[i]) {
-            return static_cast<DemoWeapon>(i);
-        }
-    }
-
-    return std::nullopt;
-}
-
 // words is the message without the names, between spaces
 static DemoWeapon ObituaryWeapon(const std::string& words)
 {

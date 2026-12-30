@@ -32,7 +32,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../qcommon/qcommon.h"
 
 #include <functional>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -66,7 +65,6 @@ struct DemoKill {
     DemoPlayer  killer;    // client -1 and no name for none
     DemoPlayer  victim;
     DemoWeapon  weapon = DemoWeapon::Other;
-    std::string text; // the message
     bool        teamKill   = false;
     int         scope      = -1; // msec the killer had a scope on before the shot, -1 when not seen
     int         speed      = -1; // and their speed then
@@ -78,9 +76,8 @@ struct DemoKill {
 
 // from the start of a level, or its restart
 struct DemoRound {
-    int         start = 0;
-    int         end   = -1; // when the result was told, -1 if it wasn't
-    std::string result;     // "Axis win!"
+    int start = 0;
+    int end   = -1; // when the result was told, -1 if it wasn't
 };
 
 struct DemoShot {
@@ -117,8 +114,5 @@ struct DemoIndex {
 // reads up to len bytes into buffer, returns how many
 using DemoRead = std::function<int(void *buffer, int len)>;
 
-DemoIndex                 Demo_BuildIndex(const DemoRead& read);
-int                       Demo_Shown(const playerState_t& ps, int recorder); // the player a snapshot shows, -1 for none
-const char               *Demo_LevelRules(const DemoLevel& level); // "realism", "default", "mixed" or ""
-const char               *Demo_WeaponName(DemoWeapon weapon);
-std::optional<DemoWeapon> Demo_WeaponNamed(const std::string& name);
+DemoIndex Demo_BuildIndex(const DemoRead& read);
+int       Demo_Shown(const playerState_t& ps, int recorder); // the player a snapshot shows, -1 for none

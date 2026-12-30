@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // Names in messages, who players are, and what kills are made with
 
 #include "../demo_obituary.h"
+#include "../demo_plan.h"
 #include "demo_test.h"
 
 static DemoRoster Players()

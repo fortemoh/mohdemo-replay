@@ -190,7 +190,7 @@ namespace
         // what comes between two snapshots is told with the second one
         bool                     levelStarts = false;
         std::vector<PendingKill> pendingKills;
-        std::string              pendingResult;
+        bool                     isRoundOver = false;
 
         PlayerTrack players[MAX_CLIENTS];
         int         unscopedTime = 0; // the last snapshot of the player shown without a scope on
@@ -413,7 +413,7 @@ void DemoReader::RunPrint(const char *message)
         return;
     }
     if (text == "Axis win!" || text == "Allies win!" || text == "It's a draw!") {
-        pendingResult = text;
+        isRoundOver = true;
         return;
     }
 
@@ -445,7 +445,6 @@ void DemoReader::AddKill(const std::string& text)
     pending.kill.killer   = {killer, NameId(roster.Identity(killer, obituary.killer.name))};
     pending.kill.victim   = {victim, NameId(roster.Identity(victim, obituary.victim.name))};
     pending.kill.weapon   = obituary.weapon;
-    pending.kill.text     = text;
     pending.kill.teamKill = IsTeamKill(killer, victim);
     pending.killerName    = obituary.killer.name;
     pendingKills.push_back(pending);
@@ -497,11 +496,10 @@ void DemoReader::TellPending()
     }
     pendingKills.clear();
 
-    if (!pendingResult.empty() && index.rounds.back().end < 0) {
-        index.rounds.back().end    = now;
-        index.rounds.back().result = pendingResult;
+    if (isRoundOver && index.rounds.back().end < 0) {
+        index.rounds.back().end = now;
     }
-    pendingResult.clear();
+    isRoundOver = false;
 }
 
 Snapshot *DemoReader::FindSnapshot(unsigned number)
@@ -791,22 +789,6 @@ void DemoReader::CountRulesSpeed()
         index.levels.back().defaultTicks++;
         break;
     }
-}
-
-// 10 seconds that tell, 80 % of them one kind: none of those levels came out as
-// the other kind
-const char *Demo_LevelRules(const DemoLevel& level)
-{
-    const int total = level.realismTicks + level.defaultTicks;
-
-    if (total < 200) {
-        return "";
-    }
-    if (level.realismTicks * 5 >= total * 4) {
-        return "realism";
-    }
-
-    return level.defaultTicks * 5 >= total * 4 ? "default" : "mixed";
 }
 
 static void ReadCoords(msg_t *msg, vec3_t coords)

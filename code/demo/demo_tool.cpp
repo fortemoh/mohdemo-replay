@@ -22,7 +22,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // demo_tool.cpp: mohdemo, which tells what's in demos without the game
 //
-//   mohdemo index <demo>...     prints the index of each, a line of JSON
 //   mohdemo serve [cache file]  answers the replay app (docs/replay-design.md)
 
 #include "demo_cache.h"
@@ -66,66 +65,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 namespace fs = std::filesystem;
 
-static std::string Player(const DemoIndex& index, const DemoPlayer& player)
-{
-    return JsonObject().Number("client", player.client).Text("name", index.names[player.name]).End();
-}
-
-static std::string IndexJson(const std::string& path, const DemoIndex& index)
-{
-    const auto levelJson = [](const DemoLevel& level)
-    {
-        return JsonObject()
-            .Number("time", level.time)
-            .Text("map", level.map)
-            .Text("rules", Demo_LevelRules(level))
-            .Number("realismTicks", level.realismTicks)
-            .Number("defaultTicks", level.defaultTicks)
-            .End();
-    };
-    const auto watchJson = [&](const DemoWatch& watch)
-    {
-        return JsonObject()
-            .Number("time", watch.time)
-            .Json("player", Player(index, watch.player))
-            .Flag("followed", watch.followed)
-            .End();
-    };
-    const auto killJson = [&](const DemoKill& kill)
-    {
-        return JsonObject()
-            .Number("time", kill.time)
-            .Number("level", kill.level)
-            .Json("killer", Player(index, kill.killer))
-            .Json("victim", Player(index, kill.victim))
-            .Text("weapon", Demo_WeaponName(kill.weapon))
-            .Text("text", kill.text)
-            .Flag("teamKill", kill.teamKill)
-            .Number("scope", kill.scope)
-            .Number("speed", kill.speed)
-            .Number("idle", kill.idle)
-            .Number("seen", kill.seen)
-            .Number("fightStart", kill.fightStart)
-            .Number("fightEnd", kill.fightEnd)
-            .End();
-    };
-    const auto roundJson = [](const DemoRound& round)
-    { return JsonObject().Number("start", round.start).Number("end", round.end).Text("result", round.result).End(); };
-
-    return JsonObject()
-        .Path("path", path)
-        .Number("duration", index.duration)
-        .Flag("truncated", index.truncated)
-        .Json("recorder", Player(index, index.recorder))
-        .Text("serverInfo", index.serverInfo)
-        .Json("levels", JsonList(index.levels, levelJson))
-        .Json("watches", JsonList(index.watches, watchJson))
-        .Json("kills", JsonList(index.kills, killJson))
-        .Json("rounds", JsonList(index.rounds, roundJson))
-        .Number("shots", index.shots.size())
-        .End();
-}
-
 // one that isn't there or isn't a demo throws why
 static DemoIndex ReadDemo(const fs::path& path)
 {
@@ -150,22 +89,6 @@ static DemoIndex ReadDemo(const fs::path& path)
     }
 
     return index;
-}
-
-static int PrintIndexes(const std::vector<std::string>& paths)
-{
-    int failed = 0;
-
-    for (const std::string& path : paths) {
-        try {
-            puts(IndexJson(path, ReadDemo(Demo_PathFromUtf8(path))).c_str());
-        } catch (const std::exception& error) {
-            fprintf(stderr, "%s: %s\n", path.c_str(), error.what());
-            failed++;
-        }
-    }
-
-    return failed ? 1 : 0;
 }
 
 #ifdef _WIN32
@@ -854,9 +777,6 @@ int main(int argc, char **argv)
 
     const std::string command = args.size() > 1 ? args[1] : "";
 
-    if (command == "index" && args.size() > 2) {
-        return PrintIndexes({args.begin() + 2, args.end()});
-    }
 #ifdef _WIN32
     if (command == "_pack" && args.size() == 3) {
         return PackOneDemo(args[2]);
@@ -875,6 +795,6 @@ int main(int argc, char **argv)
         }
     }
 
-    fprintf(stderr, "Usage: mohdemo index <demo>...\n       mohdemo serve [cache file]\n");
+    fprintf(stderr, "Usage: mohdemo serve [cache file]\n");
     return 2;
 }

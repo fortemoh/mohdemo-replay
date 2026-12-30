@@ -56,6 +56,41 @@ static constexpr int GREAT_STREAK = 5000;
 static constexpr unsigned SHOWN =
     1 << static_cast<int>(DemoSource::Recorder) | 1 << static_cast<int>(DemoSource::Followed);
 
+static const char *const weaponNames[] = {
+    "other", "pistol", "rifle", "sniper", "smg", "mg", "shotgun", "rocket", "grenade", "melee"};
+
+const char *Demo_WeaponName(DemoWeapon weapon)
+{
+    return weaponNames[static_cast<int>(weapon)];
+}
+
+std::optional<DemoWeapon> Demo_WeaponNamed(const std::string& name)
+{
+    for (size_t i = 0; i < ARRAY_LEN(weaponNames); i++) {
+        if (name == weaponNames[i]) {
+            return static_cast<DemoWeapon>(i);
+        }
+    }
+
+    return std::nullopt;
+}
+
+// 10 seconds that tell, 80 % of them one kind: none of those levels came out as
+// the other kind
+const char *Demo_LevelRules(const DemoLevel& level)
+{
+    const int total = level.realismTicks + level.defaultTicks;
+
+    if (total < 200) {
+        return "";
+    }
+    if (level.realismTicks * 5 >= total * 4) {
+        return "realism";
+    }
+
+    return level.defaultTicks * 5 >= total * 4 ? "default" : "mixed";
+}
+
 std::string Demo_CleanName(const std::string& name)
 {
     std::string clean;

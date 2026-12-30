@@ -38,8 +38,7 @@ the rounds and the shots. It knows nothing of filters.
 
 ## The tool, `mohdemo`
 
-`mohdemo index <demo>...` prints each index as JSON. `mohdemo serve [cache file]`
-stays open for the app, till its stdin closes: a request is a line of
+`mohdemo serve [cache file]` stays open for the app, till its stdin closes: a request is a line of
 tab-separated fields on stdin, an answer or event is a line of JSON on stdout.
 All text is UTF-8; names from demos are Latin-1 inside and converted once, here.
 Paths are in the folder opened, as the file system has them.

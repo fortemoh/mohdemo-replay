@@ -37,7 +37,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #endif
 
 // the number changes with what an index has or how it's packed: those before are made again
-static const std::string FILE_HEADER = "mohdemo index 4\n";
+static const std::string FILE_HEADER = "mohdemo index 5\n";
 
 namespace
 {
@@ -152,7 +152,6 @@ template<typename Archive>
 static void PackFields(Archive& archive, DemoIndex& index)
 {
     archive.Number(index.duration);
-    archive.Number(index.truncated);
     archive.Text(index.serverInfo);
     archive.Size(index.names);
     for (std::string& name : index.names) {
@@ -179,7 +178,6 @@ static void PackFields(Archive& archive, DemoIndex& index)
     for (DemoRound& round : index.rounds) {
         archive.Time(round.start);
         archive.Time(round.end);
-        archive.Text(round.result);
     }
 
     archive.Size(index.kills);

@@ -238,8 +238,8 @@ static void TestFights()
 
     // not into the round before, nor the scores
     index.rounds = {
-        {0,     17000, "Axis win!"  },
-        {19000, 23500, "Allies win!"}
+        {0,     17000},
+        {19000, 23500}
     };
     CHECK_EQUAL(Clips(index), "17000-23500:0");
     index.rounds[1].end = 20500;

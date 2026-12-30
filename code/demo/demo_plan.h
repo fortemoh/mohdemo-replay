@@ -27,6 +27,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "demo_index.h"
 
+#include <optional>
+
 // whose a frag is, as the demo has it
 enum class DemoSource {
     Recorder, // the recorder's, playing
@@ -51,6 +53,11 @@ struct DemoClip {
     int              client = -1; // the fragger to film, -1 for whoever the demo shows
     std::vector<int> frags;       // in DemoIndex::kills
 };
+
+const char               *Demo_WeaponName(DemoWeapon weapon);
+std::optional<DemoWeapon> Demo_WeaponNamed(const std::string& name);
+
+const char *Demo_LevelRules(const DemoLevel& level); // "realism", "default", "mixed" or ""
 
 // as names are compared: no color, case or extra spaces
 std::string Demo_CleanName(const std::string& name);
