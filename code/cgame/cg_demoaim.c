@@ -394,9 +394,9 @@ void CG_DemoAim(float kick[2])
     const playerState_t *ps = &cg.snap->ps;
     const entityState_t *pl = &cg_entities[ps->clientNum].currentState;
     dtiki_t             *tiki;
-    float                angles[2], away[2], share, all = 0, sum[2] = {0, 0}, sub = 0;
+    float                angles[2], away[2], share, all = 0, sum[2] = {0, 0};
     const float          renderFrac = cgi.GetRenderTimeFraction();
-    int                  time = cg.time, last, i, j;
+    int                  last, i, j;
 
     if (!cg.demoPlayback || (ps->pm_flags & (PMF_CAMERA_VIEW | PMF_TURRET | PMF_INTERMISSION))
         || ps->stats[STAT_HEALTH] <= 0) {
@@ -426,40 +426,31 @@ void CG_DemoAim(float kick[2])
     // the last shot whose gun has fired, and the next
     for (last = -1; last + 1 < aim.numShots && aim.shots[last + 1].time - SHOT_AHEAD <= cg.time; last++) {}
 
-    {
-        const int gap = last >= 0 && last + 1 < aim.numShots ? aim.shots[last + 1].time - aim.shots[last].time : INT_MAX;
+    const int gap = last >= 0 && last + 1 < aim.numShots ? aim.shots[last + 1].time - aim.shots[last].time : INT_MAX;
 
-        for (i = Q_max(0, last); i <= last + 1 && i < aim.numShots; i++) {
-            const float since = (float)(cg.time - (aim.shots[i].time - SHOT_AHEAD)) + renderFrac;
+    for (i = Q_max(0, last); i <= last + 1 && i < aim.numShots; i++) {
+        const float since = (float)(cg.time - (aim.shots[i].time - SHOT_AHEAD)) + renderFrac;
 
-            share = 1 - (since < 0 ? -since / Q_min(gap, SHOT_BEFORE) : since / Q_min(gap, SHOT_AFTER));
-            if (share <= 0) {
-                continue;
-            }
-            share = share * share * (3 - 2 * share);
-            all += share;
-            CG_DemoShotAway(i, away);
-            for (j = 0; j < 2; j++) {
-                sum[j] += share * away[j];
-            }
+        share = 1 - (since < 0 ? -since / Q_min(gap, SHOT_BEFORE) : since / Q_min(gap, SHOT_AFTER));
+        if (share <= 0) {
+            continue;
         }
-        {
-            const float offset = SHOT_AHEAD * Q_min(1.0f, all) + renderFrac;
-            const int   whole  = (int)floorf(offset);
-
-            time += whole;
-            sub = offset - whole;
+        share = share * share * (3 - 2 * share);
+        all += share;
+        CG_DemoShotAway(i, away);
+        for (j = 0; j < 2; j++) {
+            sum[j] += share * away[j];
         }
     }
 
-    CG_DemoAimAt(time, sub, angles);
-    CG_DemoKick(time, KICK_SHOWN, kick);
-    {
-        const float blend = Q_min(1.0f, all);
+    const float blend  = Q_min(1.0f, all);
+    const float offset = SHOT_AHEAD * blend + renderFrac;
+    const int   whole  = (int)floorf(offset);
 
-        for (j = 0; j < 2; j++) {
-            kick[j] += sum[j] + blend * AngleSubtract(angles[j], cg.predicted_player_state.viewangles[j]);
-        }
+    CG_DemoAimAt(cg.time + whole, offset - whole, angles);
+    CG_DemoKick(cg.time + whole, KICK_SHOWN, kick);
+    for (j = 0; j < 2; j++) {
+        kick[j] += sum[j] + blend * AngleSubtract(angles[j], cg.predicted_player_state.viewangles[j]);
     }
 }
 

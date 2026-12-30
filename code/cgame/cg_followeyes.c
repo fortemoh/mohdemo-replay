@@ -1122,6 +1122,7 @@ as they take the turret, and the next as they leave it)
 qboolean CG_FollowEyes_OnTurret(const entityState_t *pl)
 {
     const frameInfo_t *fi = NULL;
+    dtiki_t           *tiki;
     const char        *name;
     int                i;
 
@@ -1134,11 +1135,8 @@ qboolean CG_FollowEyes_OnTurret(const entityState_t *pl)
             fi = &pl->frameInfo[i];
         }
     }
-    {
-        dtiki_t *tiki = CG_FollowEyes_BodyTiki(pl);
-
-        name = fi && tiki ? cgi.Anim_NameForNum(tiki, fi->index) : NULL;
-    }
+    tiki = CG_FollowEyes_BodyTiki(pl);
+    name = fi && tiki ? cgi.Anim_NameForNum(tiki, fi->index) : NULL;
 
     return name && !Q_stricmpn(name, "turret_", 7);
 }
