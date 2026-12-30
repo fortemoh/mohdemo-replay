@@ -324,14 +324,14 @@ static std::vector<DemoFile> FindDemos(const fs::path& folder)
     std::vector<DemoFile> demos;
 
     for (fs::recursive_directory_iterator it(folder, readable), end; it != end; ++it) {
-        std::error_code unknown; // a link in a loop isn't one, and no reason to list nothing
+        std::error_code unknown; // of a link in a loop: neither a folder nor a file
 
         if (it->is_directory(unknown)) {
             const auto name = it->path().filename().native();
             if (!name.empty() && name[0] == '.') {
                 it.disable_recursion_pending();
             }
-        } else if (IsDemo(it->path())) {
+        } else if (it->is_regular_file(unknown) && IsDemo(it->path())) {
             if (const std::optional<DemoStamp> stamp = FindStamp(it->path())) {
                 demos.push_back({Demo_RelativeToUtf8(it->path().lexically_relative(folder)), *stamp});
             }
