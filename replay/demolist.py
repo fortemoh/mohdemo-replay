@@ -1,6 +1,5 @@
 """The demos listed, in their folders."""
 
-import os
 import posixpath
 from datetime import datetime, timezone
 

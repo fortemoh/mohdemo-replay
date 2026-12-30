@@ -51,14 +51,8 @@ def _link_dir(src: str, dst: str) -> None:
 
 def _unlink_dir(path: str) -> None:
     """Removes a directory link/junction without touching its target's files."""
-    if not os.path.lexists(path):
-        return
-    if sys.platform == "win32":
-        with contextlib.suppress(OSError):
-            os.rmdir(path)
-    else:
-        with contextlib.suppress(OSError):
-            os.unlink(path)
+    with contextlib.suppress(OSError):
+        (os.rmdir if sys.platform == "win32" else os.unlink)(path)
 
 
 def look_cvars(look: Look, blur: bool) -> dict[str, str]:

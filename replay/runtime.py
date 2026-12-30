@@ -149,20 +149,14 @@ def find_bundled_ffmpeg(base: str | None = None) -> str:
 
 
 def _windows_game_candidates() -> list[str]:
+    import winreg
     found: list[str] = []
-    if sys.platform != "win32":
-        return found
-    with contextlib.suppress(ImportError):
-        import winreg
-        for root_key in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
-            for subkey, values in _WIN_REG_KEYS:
-                with contextlib.suppress(OSError):
-                    with winreg.OpenKey(root_key, subkey) as key:
-                        for value_name in values:
-                            with contextlib.suppress(OSError):
-                                value, _ = winreg.QueryValueEx(key, value_name)
-                                if isinstance(value, str) and value.strip():
-                                    found.append(value.strip())
+    for root_key in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        for subkey, values in _WIN_REG_KEYS:
+            with contextlib.suppress(OSError), winreg.OpenKey(root_key, subkey) as key:
+                for value_name in values:
+                    with contextlib.suppress(OSError):
+                        found.append(str(winreg.QueryValueEx(key, value_name)[0]).strip())
     drives = [f"{letter}:\\" for letter in ("C", "D", "E", "F") if os.path.isdir(f"{letter}:\\")]
     for drive in drives:
         for sub in _WIN_SUBDIRS:

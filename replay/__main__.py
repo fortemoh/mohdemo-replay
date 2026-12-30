@@ -1,7 +1,6 @@
 """Starts the app."""
 
 import argparse
-import contextlib
 import os
 import sys
 
@@ -25,9 +24,8 @@ def main() -> int:
     arguments = parser.parse_args()
 
     if sys.platform == "win32":
-        with contextlib.suppress(Exception):
-            import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("fortemoh.mohdemo-replay")
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("fortemoh.mohdemo-replay")
 
     app = QApplication(sys.argv[:1])
     app.setApplicationName("mohreplay")
