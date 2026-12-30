@@ -142,13 +142,9 @@ class Keeping(Case):
         self.assertEqual(loaded, settings)
         self.assertTrue(loaded.encoding.summary().startswith("1440x1080 (4:3 stretched), "))
         with open(config_path("settings.json"), "w", encoding="utf-8") as file:
-            json.dump({"rules": "realism", "no longer there": 1,
-                       "look": {"viewmodel": True, "censor": True, "censor_words": "old"}}, file)
-        migrated = load_settings()
-        self.assertEqual((migrated.rules, migrated.look.viewmodel), ("realism", "weapon"))
-        with open(config_path("settings.json"), "w", encoding="utf-8") as file:
-            json.dump({"look": {"viewmodel": False}}, file)
-        self.assertEqual(load_settings().look.viewmodel, "none")
+            json.dump({"rules": "realism", "no longer there": 1, "look": {"viewmodel": "none", "censor": True}}, file)
+        loaded = load_settings()
+        self.assertEqual((loaded.rules, loaded.look.viewmodel), ("realism", "none"))
 
 
 class Words(unittest.TestCase):

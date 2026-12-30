@@ -21,8 +21,6 @@ def build(kind: type, data):
     if is_dataclass(kind):
         if not isinstance(data, dict):
             raise ValueError(f"{data!r:.50} isn't a {kind.__name__}")
-        if hasattr(kind, "migrate"):
-            data = kind.migrate(data)
         try:
             return kind(**{name: build(of, data[name]) for name, of in _types(kind).items() if name in data})
         except TypeError as error:

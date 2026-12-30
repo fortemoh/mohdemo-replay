@@ -4,7 +4,6 @@ import contextlib
 import os
 import shutil
 import sys
-from collections.abc import Iterable
 
 from PySide6.QtCore import QProcess, QProcessEnvironment
 
@@ -187,10 +186,9 @@ def _linux_game_candidates() -> list[str]:
     ]
 
 
-def find_game_folder(extra_candidates: Iterable[str] = (), *, base: str | None = None) -> str:
+def find_game_folder(base: str | None = None) -> str:
     """First standard install location containing main/Pak0.pk3, or ''."""
     candidates = [
-        *extra_candidates,
         base or app_dir(),
         *(_windows_game_candidates() if sys.platform == "win32" else _linux_game_candidates()),
     ]
@@ -246,8 +244,7 @@ def _program_exists(path: str) -> bool:
     return bool(shutil.which(path))
 
 
-def apply_defaults(settings: Settings, *, base: str | None = None,
-                   first_run: bool = False, detect_game: bool = True) -> None:
+def apply_defaults(settings: Settings, *, base: str | None = None, first_run: bool = False) -> None:
     """Fills missing or stale paths from the bundled files and standard install locations."""
     bundled_exe = find_bundled_exe(base)
     if bundled_exe and (not settings.exe or not os.path.isfile(settings.exe) or _is_ephemeral_mount(settings.exe)):
@@ -260,12 +257,11 @@ def apply_defaults(settings: Settings, *, base: str | None = None,
     elif stale_ffmpeg:
         settings.encoding.ffmpeg = shutil.which("ffmpeg") or ""
 
-    if detect_game:
-        if not settings.game or not os.path.isdir(settings.game):
-            found = find_game_folder(base=base)
-            if found:
-                settings.game = found
-        if not settings.demos or not os.path.isdir(settings.demos):
-            found = find_demos_folder(settings.game)
-            if found:
-                settings.demos = found
+    if not settings.game or not os.path.isdir(settings.game):
+        found = find_game_folder(base)
+        if found:
+            settings.game = found
+    if not settings.demos or not os.path.isdir(settings.demos):
+        found = find_demos_folder(settings.game)
+        if found:
+            settings.demos = found

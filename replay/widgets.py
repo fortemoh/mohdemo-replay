@@ -102,10 +102,6 @@ class Switch(QWidget):
     def current(self):
         return next(value for value, button in self.buttons.items() if button.isChecked())
 
-    def set_current(self, value) -> None:
-        if value in self.buttons:
-            self.buttons[value].setChecked(True)
-
 
 class PathField(QWidget):
     """A path, with a button to look for it."""

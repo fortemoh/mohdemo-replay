@@ -71,6 +71,9 @@ static struct {
 void CG_DemoView_Init(void)
 {
     memset(&made, 0, sizeof(made));
+    cg_demoscope           = cgi.Cvar_Get("cg_demoscope", "1", 0);
+    cg_followedModel       = cgi.Cvar_Get("cg_followedModel", "", 0);
+    cg_followedGermanModel = cgi.Cvar_Get("cg_followedGermanModel", "", 0);
 }
 
 qboolean CG_DemoFollowEyes(const snapshot_t *snap)
@@ -393,9 +396,6 @@ void CG_DemoView_Snapshot(snapshot_t *snap)
     }
 
     ps->clientNum = ENTITYNUM_NONE;
-    if (!cg_demoscope) {
-        cg_demoscope = cgi.Cvar_Get("cg_demoscope", "1", 0);
-    }
     if (!cg_demoscope->integer) {
         ps->fov = cg_fov->value;
     } else if (own && ps->stats[STAT_INZOOM] > 0 && ps->stats[STAT_INZOOM] < 60) {
@@ -441,7 +441,7 @@ void CG_DemoView_Camera(void)
         eye[i]              = ps->origin[i] + f * (next->origin[i] - ps->origin[i]);
         cg.camera_angles[i] = LerpAngle(ps->viewangles[i], next->viewangles[i], f);
     }
-    if (next != ps && cg.nextSnap) {
+    if (next != ps) {
         float smooth[2];
 
         if (CG_DemoSmoothAngles(client, cg.snap->serverTime, cg.nextSnap->serverTime, f, smooth)) {
@@ -478,8 +478,7 @@ void CG_DemoView_Camera(void)
 
     // stock servers start the collision trace near the top of the player's box (Player::GetSpectateFollowOrientation)
     VectorCopy(eye, traceStart);
-    if (client >= 0 && client < MAX_CLIENTS && cg_entities[client].currentValid
-        && cg_entities[client].currentState.solid) {
+    if (cg_entities[client].currentValid && cg_entities[client].currentState.solid) {
         vec3_t bmins, bmaxs;
 
         IntegerToBoundingBox(cg_entities[client].currentState.solid, bmins, bmaxs);
@@ -529,10 +528,6 @@ void CG_DemoSkin(const entityState_t *es, refEntity_t *model)
         return;
     }
 
-    if (!cg_followedModel) {
-        cg_followedModel       = cgi.Cvar_Get("cg_followedModel", "", 0);
-        cg_followedGermanModel = cgi.Cvar_Get("cg_followedGermanModel", "", 0);
-    }
     name = (axis ? cg_followedGermanModel : cg_followedModel)->string;
     if (!name[0] || !strcmp(name, missing[axis])) {
         return;

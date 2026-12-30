@@ -47,7 +47,7 @@ class RuntimeTest(Case):
         empty_game = self.path("empty_game")
         self._touch("empty_game", "main", "Pak0.pk3")
         os.makedirs(self.path("empty_game", "main", "demos"))
-        self.assertEqual(find_game_folder([self.path("missing"), empty_game]), os.path.normpath(empty_game))
+        self.assertEqual(find_game_folder(empty_game), os.path.normpath(empty_game))
         self.assertEqual(find_demos_folder(empty_game), "")
 
         self._touch("empty_game", "main", "demos", "match.dm_8")
@@ -61,7 +61,7 @@ class RuntimeTest(Case):
         self._touch("pkg", "main", "demos", "clip.dm3")
 
         settings = Settings(encoding=Encoding(ffmpeg="/some/system/ffmpeg"))
-        apply_defaults(settings, base=bundle, first_run=True, detect_game=True)
+        apply_defaults(settings, base=bundle, first_run=True)
         self.assertEqual(settings.exe, exe)
         self.assertEqual(settings.encoding.ffmpeg, ffmpeg)
         self.assertEqual(settings.game, os.path.normpath(bundle))
@@ -72,7 +72,7 @@ class RuntimeTest(Case):
             exe="/tmp/.mount_MoH-De123456/usr/bin/" + GAME,
             encoding=Encoding(ffmpeg="/tmp/.mount_MoH-De123456/usr/bin/" + FFMPEG),
         )
-        apply_defaults(stale, base=bundle, first_run=False, detect_game=False)
+        apply_defaults(stale, base=bundle)
         self.assertEqual(stale.exe, exe)
         self.assertEqual(stale.encoding.ffmpeg, ffmpeg)
 
@@ -80,7 +80,7 @@ class RuntimeTest(Case):
         custom_exe = self._touch("custom", GAME)
         custom_ffmpeg = self._touch("custom", FFMPEG)
         custom = Settings(exe=custom_exe, encoding=Encoding(ffmpeg=custom_ffmpeg))
-        apply_defaults(custom, base=bundle, first_run=False, detect_game=False)
+        apply_defaults(custom, base=bundle)
         self.assertEqual(custom.exe, custom_exe)
         self.assertEqual(custom.encoding.ffmpeg, custom_ffmpeg)
 

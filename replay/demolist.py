@@ -80,7 +80,7 @@ class DemoList(QTreeWidget):
             item.setData(0, DEMO, demo)
             item.setToolTip(0, plain_tip("\n".join(filter(None, (
                 shown(demo.path), ", ".join(demo.levels), demo.server)))))
-            by_folder.setdefault(posixpath.dirname(demo.path.replace("\\", "/")), []).append(item)
+            by_folder.setdefault(posixpath.dirname(demo.path), []).append(item)
         for folder in sorted(by_folder, key=str.lower):
             self._folder(folder)
         for folder, items in by_folder.items():

@@ -64,12 +64,6 @@ class Look:
     viewmodel: str = "full"
     force_models: bool = True
 
-    @classmethod
-    def migrate(cls, data: dict) -> dict:
-        if isinstance(data.get("viewmodel"), bool):
-            return data | {"viewmodel": "weapon" if data["viewmodel"] else "none"}
-        return data
-
 
 @dataclass
 class Encoding:

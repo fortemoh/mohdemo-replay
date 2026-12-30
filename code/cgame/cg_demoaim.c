@@ -477,9 +477,6 @@ void CG_DemoAim_Behind(int client, const vec3_t eye, vec3_t angles)
     demoShotInfo_t shots[8];
     int            num, i, j;
 
-    if (client < 0 || client >= MAX_CLIENTS) {
-        return;
-    }
     num = cgi.DemoShots(
         client, cg.time + SHOT_AHEAD - SHOT_AFTER, cg.time + SCOPE_BEFORE, shots, ARRAY_LEN(shots)
     );

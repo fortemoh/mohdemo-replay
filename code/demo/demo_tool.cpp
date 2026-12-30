@@ -411,11 +411,6 @@ void Server::Answer(const std::vector<std::string>& request)
     const std::string path = request.size() > 2 ? request[2] : "";
     JsonObject        answer;
 
-    if (name == "cancel") {
-        StopJobs();
-        return;
-    }
-
     answer.Path("id", id);
     try {
         if (name == "open") {

@@ -47,6 +47,7 @@ static struct {
 void CG_DemoGuns_Init(void)
 {
     memset(guns, 0, sizeof(guns));
+    cg_demoholsters = cgi.Cvar_Get("cg_demoholsters", "0", 0);
 }
 
 /*
@@ -221,9 +222,6 @@ static void CG_DemoHolsters(snapshot_t *snap)
     int      count             = 0;
     int      i;
 
-    if (!cg_demoholsters) {
-        cg_demoholsters = cgi.Cvar_Get("cg_demoholsters", "0", 0);
-    }
     if (cg_demoholsters->integer) {
         return;
     }
