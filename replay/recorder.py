@@ -4,7 +4,7 @@ import os
 import tempfile
 import time
 
-from PySide6.QtCore import QElapsedTimer, QObject, QProcess, QTimer, Signal
+from PySide6.QtCore import QElapsedTimer, QObject, QProcess, Qt, QTimer, Signal
 
 from .game import Game, State, look_cvars, video_cvars
 from .jobs import Job, Part, Status, free_path, write_clip_list
@@ -244,7 +244,7 @@ class Recorder(QObject):
         self._joiner.setWorkingDirectory(job.folder)
         self._joiner.readyReadStandardOutput.connect(self._show_joining)
         self._joiner.finished.connect(self._joined)
-        self._joiner.errorOccurred.connect(self._joiner_error)
+        self._joiner.errorOccurred.connect(self._joiner_error, Qt.ConnectionType.QueuedConnection)  # as Game's
         self._joiner.start(job.encoding.ffmpeg, [
             "-nostdin", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-y", "-f", "concat",
             "-i", PARTS_LIST, "-c", "copy", "-movflags", "+faststart", JOINED])

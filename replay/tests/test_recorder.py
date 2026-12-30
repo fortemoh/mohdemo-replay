@@ -87,6 +87,13 @@ class RecorderTest(Case):
         self.assertEqual((job.status, self.played(job)), (Status.DONE, [("a", 0, 1000), ("b", 0, 4000)]))
         self.assertEqual(self.commands(), commands)
 
+    def test_a_game_that_cant_start(self):
+        self.settings.exe = self.path("bin", "gone")
+        job = self.job(Clip(self.demo("a"), 0, 1000))
+        self.record(job)
+        self.assertEqual((job.status, job.tries), (Status.FAILED, 1))
+        self.assertIn("Couldn't start", job.error)
+
     def test_clips_survive_ffmpeg_missing(self):
         job = self.job(Clip(self.demo("a"), 0, 1000))
         job.encoding.ffmpeg = self.path("bin", "gone")

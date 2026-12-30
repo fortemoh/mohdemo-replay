@@ -13,7 +13,7 @@ from dataclasses import dataclass
 if sys.platform == "win32":
     import _winapi
 
-from PySide6.QtCore import QObject, QProcess, QTimer, Signal
+from PySide6.QtCore import QObject, QProcess, Qt, QTimer, Signal
 
 from . import store
 from .runtime import configure_child_env
@@ -141,7 +141,8 @@ class Game(QObject):
         configure_child_env(self._process, **({"SDL_VIDEO_DRIVER": "offscreen"} if videos else {}))
         self._process.setWorkingDirectory(os.path.dirname(exe))
         self._process.finished.connect(self._finished)
-        self._process.errorOccurred.connect(self._process_error)
+        # queued: on Windows, one that can't start tells so before start() returns
+        self._process.errorOccurred.connect(self._process_error, Qt.ConnectionType.QueuedConnection)
         self._exe, self._files = exe, files
         self._make_home()
 
