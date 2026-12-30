@@ -25,16 +25,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "demo_cache.h"
 #include "demo_win.h"
 
-#include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <fstream>
 #include <system_error>
-
-#ifndef _WIN32
-#    include <fcntl.h>
-#    include <sys/file.h>
-#    include <unistd.h>
-#endif
 
 // the number changes with what an index has or how it's packed: those before are made again
 static const std::string FILE_HEADER = "mohdemo index 5\n";
@@ -223,6 +217,17 @@ struct RecordHeader {
     uint64_t  checksum; // of both (FNV-1a)
 };
 
+static std::string ReadAll(const std::filesystem::path& file)
+{
+    std::string   data(std::filesystem::file_size(file), '\0');
+    std::ifstream in(file, std::ios::binary);
+
+    if (!in.read(data.data(), data.size())) {
+        throw std::system_error(errno, std::generic_category(), Demo_PathToUtf8(file));
+    }
+    return data;
+}
+
 static uint64_t Checksum(const std::string& data)
 {
     uint64_t sum = 0xcbf29ce484222325ULL;
@@ -234,215 +239,16 @@ static uint64_t Checksum(const std::string& data)
     return sum;
 }
 
-#ifdef _WIN32
-
-static void Check(bool ok, const std::string& path)
+DemoCache::DemoCache(const std::filesystem::path& cacheFile)
+    : file(cacheFile)
 {
-    if (!ok) {
-        throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), path);
-    }
-}
+    Append(""); // makes it, or throws why it can't be written
 
-// another tool may be at the file
-class FileLock
-{
-public:
-    explicit FileLock(void *toLock)
-        : file(static_cast<HANDLE>(toLock))
-    {
-        OVERLAPPED ov = {};
-        LockFileEx(file, LOCKFILE_EXCLUSIVE_LOCK, 0, MAXDWORD, MAXDWORD, &ov);
-    }
-
-    ~FileLock()
-    {
-        OVERLAPPED ov = {};
-        UnlockFileEx(file, 0, MAXDWORD, MAXDWORD, &ov);
-    }
-
-private:
-    HANDLE file;
-};
-
-static void *OpenCacheFile(const std::string& path)
-{
-    HANDLE file = CreateFileW(
-        Demo_Utf8ToWide(path).c_str(),
-        GENERIC_READ | GENERIC_WRITE,
-        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-        NULL,
-        OPEN_ALWAYS,
-        FILE_ATTRIBUTE_NORMAL,
-        NULL
-    );
-    Check(file != INVALID_HANDLE_VALUE, path);
-    return file;
-}
-
-static void CloseCacheFile(void *file)
-{
-    if (file != INVALID_HANDLE_VALUE) {
-        CloseHandle(static_cast<HANDLE>(file));
-    }
-}
-
-static bool WriteAll(HANDLE file, const char *data, size_t size)
-{
-    for (size_t done = 0; done < size;) {
-        const DWORD chunk   = static_cast<DWORD>(std::min<size_t>(size - done, 0x40000000));
-        DWORD       written = 0;
-        if (!WriteFile(file, data + done, chunk, &written, NULL) || !written) {
-            return false;
-        }
-        done += written;
-    }
-    return true;
-}
-
-static bool TruncateAt(HANDLE file, int64_t offset)
-{
-    LARGE_INTEGER pos;
-    pos.QuadPart = offset;
-    return SetFilePointerEx(file, pos, NULL, FILE_BEGIN) && SetEndOfFile(file);
-}
-
-static std::string ReadWholeFile(void *handle, const std::string& path)
-{
-    HANDLE        file   = static_cast<HANDLE>(handle);
-    LARGE_INTEGER liSize = {}, zero = {};
-    Check(GetFileSizeEx(file, &liSize), path);
-    Check(SetFilePointerEx(file, zero, NULL, FILE_BEGIN), path);
-
-    std::string data(static_cast<size_t>(liSize.QuadPart), '\0');
-    for (size_t read = 0; read < data.size();) {
-        const DWORD chunk = static_cast<DWORD>(std::min<size_t>(data.size() - read, 0x40000000));
-        DWORD       got   = 0;
-        Check(ReadFile(file, &data[read], chunk, &got, NULL) && got > 0, path);
-        read += got;
-    }
-    return data;
-}
-
-static void TruncateFile(void *handle, size_t size, const std::string& path)
-{
-    Check(TruncateAt(static_cast<HANDLE>(handle), static_cast<int64_t>(size)), path);
-}
-
-static void WriteHeader(void *handle, const std::string& header, const std::string& path)
-{
-    HANDLE        file = static_cast<HANDLE>(handle);
-    LARGE_INTEGER zero = {};
-    Check(SetFilePointerEx(file, zero, NULL, FILE_BEGIN), path);
-    Check(WriteAll(file, header.data(), header.size()), path);
-}
-
-static void AppendRecord(void *handle, const std::string& record, const std::string& path)
-{
-    HANDLE        file = static_cast<HANDLE>(handle);
-    LARGE_INTEGER zero = {}, endPos = {};
-    Check(SetFilePointerEx(file, zero, &endPos, FILE_END), path);
-    if (!WriteAll(file, record.data(), record.size())) {
-        const DWORD err = GetLastError();
-        Check(TruncateAt(file, endPos.QuadPart), path);
-        throw std::system_error(static_cast<int>(err), std::system_category(), path);
-    }
-}
-
-#else
-
-static void Check(bool ok, const std::string& path)
-{
-    if (!ok) {
-        throw std::system_error(errno, std::generic_category(), path);
-    }
-}
-
-// another tool may be at the file
-class FileLock
-{
-public:
-    explicit FileLock(int toLock)
-        : file(toLock)
-    {
-        flock(file, LOCK_EX);
-    }
-
-    ~FileLock() { flock(file, LOCK_UN); }
-
-private:
-    int file;
-};
-
-static int OpenCacheFile(const std::string& path)
-{
-    const int file = open(path.c_str(), O_RDWR | O_CREAT | O_APPEND, 0644);
-    Check(file >= 0, path);
-    return file;
-}
-
-static void CloseCacheFile(int file)
-{
-    close(file);
-}
-
-static std::string ReadWholeFile(int file, const std::string& path)
-{
-    const off_t size = lseek(file, 0, SEEK_END);
-    Check(size >= 0, path);
-
-    std::string data(static_cast<size_t>(size), '\0');
-    for (size_t read = 0; read < data.size();) {
-        const ssize_t got = pread(file, &data[read], data.size() - read, static_cast<off_t>(read));
-        Check(got > 0, path);
-        read += static_cast<size_t>(got);
-    }
-    return data;
-}
-
-static void TruncateFile(int file, size_t size, const std::string& path)
-{
-    Check(!ftruncate(file, static_cast<off_t>(size)), path);
-}
-
-static void WriteHeader(int file, const std::string& header, const std::string& path)
-{
-    Check(write(file, header.data(), header.size()) == static_cast<ssize_t>(header.size()), path);
-}
-
-static void AppendRecord(int file, const std::string& record, const std::string& path)
-{
-    const off_t   size    = lseek(file, 0, SEEK_END);
-    const ssize_t written = write(file, record.data(), record.size());
-    if (written != static_cast<ssize_t>(record.size())) {
-        // a part of it would hide those added after it
-        const int error = written < 0 ? errno : ENOSPC;
-        Check(!ftruncate(file, size), path);
-        throw std::system_error(error, std::generic_category(), path);
-    }
-}
-
-#endif
-
-DemoCache::DemoCache(const std::string& filePath)
-    : path(filePath)
-    , file(OpenCacheFile(filePath))
-{
-    Read();
-}
-
-DemoCache::~DemoCache()
-{
-    CloseCacheFile(file);
-}
-
-// up to where it's whole, and the rest is cut off
-void DemoCache::Read()
-{
-    const FileLock    lock(file);
-    const std::string data  = ReadWholeFile(file, path);
+    const std::string data  = ReadAll(file);
     size_t            whole = 0;
     RecordHeader      header;
 
+    // up to where it's whole, and the rest is cut off
     if (!data.compare(0, FILE_HEADER.size(), FILE_HEADER)) {
         whole = FILE_HEADER.size();
         while (data.size() - whole >= sizeof(header)) {
@@ -459,12 +265,28 @@ void DemoCache::Read()
         }
     }
 
-    // cutting nothing off would still have the system write it all out as it's closed
     if (whole != data.size()) {
-        TruncateFile(file, whole, path);
+        std::filesystem::resize_file(file, whole);
     }
     if (!whole) {
-        WriteHeader(file, FILE_HEADER, path);
+        Append(FILE_HEADER);
+    }
+}
+
+// adds data at the end of the file, all of it or none: a part would hide what's added after it
+void DemoCache::Append(const std::string& data) const
+{
+    std::error_code ignored;
+    const auto      size = std::filesystem::file_size(file, ignored);
+    std::ofstream   out(file, std::ios::binary | std::ios::app);
+
+    out << data;
+    out.close();
+    if (!out) {
+        const int error = errno;
+
+        std::filesystem::resize_file(file, size, ignored);
+        throw std::system_error(error, std::generic_category(), Demo_PathToUtf8(file));
     }
 }
 
@@ -478,9 +300,7 @@ void DemoCache::Add(const std::string& demo, const DemoStamp& stamp, const std::
 
     record += demo + packed;
     entries[demo] = {stamp, packed};
-
-    const FileLock lock(file);
-    AppendRecord(file, record, path);
+    Append(record);
 }
 
 const std::string *DemoCache::Find(const std::string& demo, const DemoStamp& stamp) const

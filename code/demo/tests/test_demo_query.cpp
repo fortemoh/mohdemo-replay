@@ -114,12 +114,11 @@ static void TestPacking()
 
 static void TestCache(const std::filesystem::path& file)
 {
-    const std::string fileStr = file.string();
-    const std::string packed  = Demo_PackIndex(Demo());
+    const std::string packed = Demo_PackIndex(Demo());
 
     {
-        DemoCache cache(fileStr);
-        DemoCache other(fileStr); // of another tool
+        DemoCache cache(file);
+        DemoCache other(file); // of another tool
 
         CHECK(!cache.Find("a.dm3", {1, 2}));
         cache.Add("a.dm3", {1, 2}, "old");
@@ -133,26 +132,26 @@ static void TestCache(const std::filesystem::path& file)
     // stopped as it wrote the last one
     std::filesystem::resize_file(file, std::filesystem::file_size(file) - 1);
     {
-        DemoCache cache(fileStr);
+        DemoCache cache(file);
 
         CHECK_EQUAL(*cache.Find("a.dm3", {1, 3}), packed);
         CHECK(cache.Find("b.dm3", {5, 6}));
         CHECK(!cache.Find("c.dm3", {7, 8}));
         cache.Add("c.dm3", {7, 8}, "c");
     }
-    CHECK_EQUAL(*DemoCache(fileStr).Find("c.dm3", {7, 8}), "c");
+    CHECK_EQUAL(*DemoCache(file).Find("c.dm3", {7, 8}), "c");
 
     // of another version
     {
         std::ofstream out(file, std::ios::binary);
         out << "mohdemo index 0\nsomething else";
     }
-    CHECK(!DemoCache(fileStr).Find("a.dm3", {1, 3}));
-    DemoCache(fileStr).Add("a.dm3", {1, 3}, packed);
-    CHECK_EQUAL(*DemoCache(fileStr).Find("a.dm3", {1, 3}), packed);
+    CHECK(!DemoCache(file).Find("a.dm3", {1, 3}));
+    DemoCache(file).Add("a.dm3", {1, 3}, packed);
+    CHECK_EQUAL(*DemoCache(file).Find("a.dm3", {1, 3}), packed);
 
     try {
-        DemoCache cache((file / "in a file").string());
+        DemoCache cache(file / "in a file");
         CHECK(!"a cache that can't be written throws");
     } catch (const std::system_error&) {}
 }

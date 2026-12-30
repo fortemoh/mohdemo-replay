@@ -126,8 +126,8 @@ namespace
     class Server
     {
     public:
-        explicit Server(const std::string& cachePath)
-            : cache(cachePath)
+        explicit Server(const fs::path& cacheFile)
+            : cache(cacheFile)
         {}
 
         // till the app closes its end
@@ -787,7 +787,7 @@ int main(int argc, char **argv)
             const fs::path cache = args.size() > 2 ? Demo_PathFromUtf8(args[2]) : DefaultCache();
 
             fs::create_directories(fs::absolute(cache).parent_path());
-            Server(Demo_PathToUtf8(cache)).Run();
+            Server(cache).Run();
             return 0;
         } catch (const std::exception& error) {
             fprintf(stderr, "%s\n", error.what());

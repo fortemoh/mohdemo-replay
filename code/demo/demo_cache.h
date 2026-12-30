@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "demo_index.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <unordered_map>
 
@@ -48,10 +49,7 @@ class DemoCache
 {
 public:
     // throws std::system_error when the file can't be read and written
-    explicit DemoCache(const std::string& filePath);
-    ~DemoCache();
-    DemoCache(const DemoCache&)            = delete;
-    DemoCache& operator=(const DemoCache&) = delete;
+    explicit DemoCache(const std::filesystem::path& cacheFile);
 
     // null when there's none, or the demo changed since
     const std::string *Find(const std::string& demo, const DemoStamp& stamp) const;
@@ -64,13 +62,8 @@ private:
         std::string packed;
     };
 
-    void Read();
+    void Append(const std::string& data) const;
 
-    std::string                            path;
-#ifdef _WIN32
-    void                                  *file; // HANDLE
-#else
-    int                                    file;
-#endif
+    std::filesystem::path                  file;
     std::unordered_map<std::string, Entry> entries; // by the demo's path
 };
