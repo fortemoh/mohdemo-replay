@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Callable
+from dataclasses import replace
 from itertools import groupby
 
 from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer, Signal
@@ -11,7 +12,7 @@ from PySide6.QtWidgets import (
 
 from .demolist import DemoList
 from .filterbar import FilterBar
-from .jobs import Clip, Job, make_jobs
+from .jobs import Clip, Job, Status, file_name, make_jobs, number
 from .player import Player
 from .queueview import QueueView
 from .record_dialog import Offer, RecordDialog
@@ -81,6 +82,7 @@ class Window(QMainWindow):
         self.demos.chosen.connect(self._watch)
         self.demos.itemSelectionChanged.connect(self._show_counts)
         self.queue.live_wanted.connect(self._play_live)
+        self.queue.edit_wanted.connect(self._edit_job)
         self.tool.indexed.connect(self._indexed)
         for part in (self.tool.failed, self.player.told, self.videos.told):
             part.connect(self.tell)
@@ -195,6 +197,51 @@ class Window(QMainWindow):
     def _play_live(self, jobs: list[Job]) -> None:
         self._watched = None
         self.player.live(jobs)
+
+    def _edit_job(self, job: Job) -> None:
+        if job.status == Status.RECORDING:
+            return
+        draft = replace(
+            self.settings,
+            look=replace(job.look),
+            encoding=replace(job.encoding),
+            record=replace(
+                self.settings.record,
+                numbers=any(clip.number for clip in job.clips),
+                pattern=os.path.splitext(os.path.basename(job.output))[0],
+                folder=os.path.dirname(job.output) or self.settings.record.folder,
+            ),
+        )
+
+        def change_video(then: Callable[[], None]) -> None:
+            settings_dialog = SettingsDialog(draft, self, "Video")
+            settings_dialog.accepted.connect(then)
+            settings_dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            settings_dialog.open()
+
+        dialog = RecordDialog(draft, None, change_video, self, job=job)
+
+        def accepted() -> None:
+            name = draft.record.pattern.strip()
+            if name.lower().endswith(".mp4"):
+                name = name[:-4]
+            output = os.path.join(draft.record.folder, file_name(name, "", 0, "") + ".mp4")
+            if dialog.live:
+                preview = replace(job, clips=[replace(clip) for clip in job.clips], look=replace(draft.look),
+                                  encoding=replace(draft.encoding))
+                if draft.record.numbers:
+                    number(preview.clips)
+                else:
+                    for clip in preview.clips:
+                        clip.number = 0
+                self._play_live([preview])
+            elif job.status == Status.RECORDING:
+                self.tell("Pause the video before editing it")
+            else:
+                self.videos.edit(job, output, draft.look, draft.encoding, draft.record.numbers, dialog.record_now)
+        dialog.accepted.connect(accepted)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.open()
 
     def edit_settings(self, tab: str = "Setup", then: Callable[[], None] = lambda: None) -> None:
         before = self.settings.exe, self.settings.game

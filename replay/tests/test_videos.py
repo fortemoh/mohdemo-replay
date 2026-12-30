@@ -5,7 +5,7 @@ import os
 import unittest
 
 from replay.jobs import Clip, Job, Status
-from replay.settings import config_path
+from replay.settings import Encoding, Look, config_path
 from replay.videos import Videos
 
 from .support import Case
@@ -146,6 +146,38 @@ class VideosTest(Case):
         self.videos.update()
         self.rest()
         self.assertEqual(self.statuses(), [DONE])
+
+    def test_edit_reloads_and_updates_job(self):
+        self.setenv(FAKE_GAME="still")
+        job, = self.make(1, 9000)
+        self.videos.add([job])
+        self.wait(lambda: self.videos._recorder._game.state.frames == 180, self.videos.progress)
+        self.videos.pause([job])
+        self.rest()
+        self.assertEqual((job.status, len(job.parts)), (PAUSED, 1))
+
+        # changing only the output path keeps already-recorded parts
+        renamed = self.path("videos", "renamed.mp4")
+        self.videos.edit(job, renamed, job.look, job.encoding, numbers=False, record=False)
+        self.assertEqual((job.status, job.output, len(job.parts)), (PAUSED, renamed, 1))
+
+        # changing look, encoding or numbering discards stale parts and stays paused on Save
+        new_look = Look(unshown_camera="eyes", viewmodel="none")
+        new_enc = Encoding(size="1280x720", fps=60, blur=True, crf=22, ffmpeg=job.encoding.ffmpeg)
+        self.videos.edit(job, renamed, new_look, new_enc, numbers=True, record=False)
+        self.assertEqual((job.status, job.look, job.encoding, job.parts, job.clips[0].number),
+                         (PAUSED, new_look, new_enc, [], 1))
+
+        # Save & Record queues and records with the modified settings
+        os.environ["FAKE_GAME"] = ""
+        self.videos.edit(job, renamed, new_look, new_enc, numbers=True, record=True)
+        self.rest()
+        self.assertEqual((job.status, job.video), (DONE, renamed))
+        self.assertEqual(self.video(job.video)["played"][0][5], 1)
+
+        # editing a finished job with Save resets it to paused without auto-starting
+        self.videos.edit(job, self.path("videos", "v2.mp4"), Look(), new_enc, numbers=False, record=False)
+        self.assertEqual((job.status, job.video, job.clips[0].number), (PAUSED, "", 0))
 
 
 if __name__ == "__main__":

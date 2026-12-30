@@ -271,6 +271,47 @@ class WindowTest(Case):
         self.wait(lambda: all(job.status == Status.DONE for job in jobs), window.videos.changed)
         self.assertEqual([panel._items[job].text(2) for job in jobs], ["Done"] * 3)
 
+    def test_edits_a_queued_or_done_job(self):
+        window = self.open()
+        job = self.job(Clip(self.path("demos", "a.dm3"), 0, 2000), name="orig")
+        job.status = Status.PAUSED
+        window.videos.add([job])
+        panel = window.queue
+        self.assertFalse(panel.edit.isEnabled())
+        panel._items[job].setSelected(True)
+        self.assertTrue(panel.edit.isEnabled())
+
+        # Edit look, encoding, output name and clip numbers, then Save (stays paused, global settings unchanged)
+        panel.edit.click()
+        dialog = self.dialog(RecordDialog)
+        self.assertEqual((dialog.windowTitle(), dialog.pattern.text()), ("Edit video", "orig"))
+        dialog.unshown_camera.setCurrentIndex(1)
+        dialog.viewmodel.buttons["none"].click()
+        dialog.numbers.setChecked(True)
+        dialog.pattern.setText("edited")
+        # Open Video tab via Change… and change resolution for this job only
+        change = next(btn for btn in dialog.findChildren(type(panel.edit)) if btn.text() == "Change…")
+        change.click()
+        s_dialog = self.dialog(SettingsDialog)
+        s_dialog.stretched.setChecked(True)
+        s_dialog.accept()
+        dialog.accept()
+
+        self.assertEqual((job.status, os.path.basename(job.output), job.clips[0].number),
+                         (Status.PAUSED, "edited.mp4", 1))
+        self.assertEqual((job.look.unshown_camera, job.look.viewmodel, job.encoding.stretched),
+                         ("eyes", "none", True))
+        self.assertFalse(window.settings.encoding.stretched)
+
+        # Edit again and Save & Record
+        panel.edit.click()
+        dialog = self.dialog(RecordDialog)
+        self.assertEqual((dialog.pattern.text(), dialog.numbers.isChecked()), ("edited", True))
+        dialog.record_button.click()
+        self.done()
+        self.assertEqual((job.status, os.path.basename(job.video)), (Status.DONE, "edited.mp4"))
+        self.assertEqual(self.video(job.video)["played"][0][5], 1)
+
 
 class Sorting(unittest.TestCase):
     def test_by_what_a_column_means(self):

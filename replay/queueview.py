@@ -35,6 +35,7 @@ def status_tip(job: Job) -> str:
 
 class QueueView(QWidget):
     live_wanted = Signal(list)
+    edit_wanted = Signal(object)
 
     def __init__(self, videos: Videos, settings: Settings):
         super().__init__()
@@ -51,6 +52,8 @@ class QueueView(QWidget):
 
         pixmaps = QStyle.StandardPixmap
         self.hold = on_click(QPushButton(), self._hold)
+        self.edit = on_click(QPushButton("Edit…"), self._edit,
+                             "Reload this video's cameras, encoding, output file or clip numbers to modify it")
         up = on_click(QToolButton(), lambda: videos.move(self.picked(), -1), "Records the videos selected sooner")
         up.setIcon(icon("go-up", pixmaps.SP_ArrowUp))
         down = on_click(QToolButton(), lambda: videos.move(self.picked(), 1), "Records the videos selected later")
@@ -71,7 +74,8 @@ class QueueView(QWidget):
 
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 6, 0, 0)
-        box.addLayout(row(heading("Videos"), 6, self._summary, None, self.hold, up, down, cancel, 10, folder, more))
+        box.addLayout(row(heading("Videos"), 6, self._summary, None, self.hold, self.edit, up, down, cancel, 10,
+                          folder, more))
         box.addWidget(self.list, 1)
         videos.changed.connect(self._show)
         videos.progress.connect(self._show_progress)
@@ -114,16 +118,23 @@ class QueueView(QWidget):
         return bool(statuses & set(HELD)) and not statuses & {Status.WAITING, Status.RECORDING}
 
     def _show_hold(self) -> None:
+        picked = self.picked()
         resumes, pixmaps = self._resumes(), QStyle.StandardPixmap
         self.hold.setText("Resume" if resumes else "Pause")
         self.hold.setIcon(icon("media-playback-start", pixmaps.SP_MediaPlay) if resumes else
                           icon("media-playback-pause", pixmaps.SP_MediaPause))
         self.hold.setToolTip("Records the videos selected in their turn, going on with what's recorded of them"
                              if resumes else "Holds the videos selected; the one recording keeps what's recorded")
-        self.hold.setEnabled(resumes or any(job.status in (Status.WAITING, Status.RECORDING) for job in self.picked()))
+        self.hold.setEnabled(resumes or any(job.status in (Status.WAITING, Status.RECORDING) for job in picked))
+        self.edit.setEnabled(len(picked) == 1 and picked[0].status != Status.RECORDING)
 
     def _hold(self) -> None:
         (self._videos.resume if self._resumes() else self._videos.pause)(self.picked())
+
+    def _edit(self) -> None:
+        picked = self.picked()
+        if len(picked) == 1 and picked[0].status != Status.RECORDING:
+            self.edit_wanted.emit(picked[0])
 
     def _play_live(self) -> None:
         if self.picked():

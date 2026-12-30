@@ -2,13 +2,14 @@
 
 import os
 from collections.abc import Iterable
+from dataclasses import replace
 
 from PySide6.QtCore import QObject, Qt, Signal
 
 from . import store
-from .jobs import Job, Status
+from .jobs import Job, Status, number
 from .recorder import Recorder
-from .settings import Settings, config_path
+from .settings import Encoding, Look, Settings, config_path
 
 HELD = (Status.PAUSED, Status.FAILED, Status.CANCELED)
 
@@ -72,6 +73,31 @@ class Videos(QObject):
                 job.status, job.error = Status.WAITING, ""
                 for clip in job.clips:
                     clip.skipped = ""
+        self.update()
+
+    def edit(self, job: Job, output: str, look: Look, encoding: Encoding, numbers: bool,
+             record: bool = False) -> None:
+        """Reloads and updates a non-recording job's output, look, encoding, and clip numbering."""
+        if job.status == Status.RECORDING:
+            return
+        had_numbers = any(clip.number for clip in job.clips)
+        restart = (look != job.look or encoding != job.encoding or numbers != had_numbers
+                   or job.status in (Status.DONE, Status.CANCELED, Status.FAILED))
+        job.output, job.look, job.encoding = output, replace(look), replace(encoding)
+        if numbers:
+            number(job.clips)
+        else:
+            for clip in job.clips:
+                clip.number = 0
+        if restart:
+            job.discard()
+            job.video, job.error = "", ""
+            for clip in job.clips:
+                clip.skipped = ""
+            if job.status in (Status.DONE, Status.CANCELED, Status.FAILED):
+                job.status = Status.PAUSED
+        if record:
+            job.status, job.error = Status.WAITING, ""
         self.update()
 
     def move(self, jobs: Iterable[Job], step: int) -> None:
