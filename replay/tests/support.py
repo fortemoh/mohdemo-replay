@@ -13,7 +13,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 from PySide6.QtCore import QEventLoop, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-import replay.window  # noqa: E402
+import replay.runtime  # noqa: E402
 from replay.game import Game  # noqa: E402
 from replay.jobs import Clip, Job  # noqa: E402
 from replay.settings import Encoding, Look, Settings, config_path  # noqa: E402
@@ -45,8 +45,8 @@ class Case(unittest.TestCase):
             else:
                 os.symlink(script, self.path("bin", name))
         if sys.platform == "win32":
-            self.addCleanup(setattr, replay.window, "TOOL", replay.window.TOOL)
-            replay.window.TOOL = "mohdemo.cmd"
+            self.addCleanup(setattr, replay.runtime, "TOOL", replay.runtime.TOOL)
+            replay.runtime.TOOL = "mohdemo.cmd"
         self.settings = Settings(exe=self.bin_path("mohreloaded"), game=self.path("files"), demos=self.path("demos"),
                                  encoding=Encoding(ffmpeg=self.bin_path("ffmpeg")))
         self.settings.record.folder = self.path("videos")

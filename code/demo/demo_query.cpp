@@ -27,6 +27,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <iomanip>
+#include <limits>
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
@@ -421,4 +424,29 @@ void Demo_AnswerClips(JsonObject& answer, const DemoIndex& index, const DemoFilt
     };
 
     answer.Json("clips", JsonList(Demo_PlanClips(index, filter), clipJson));
+}
+
+std::string Demo_Events(const DemoIndex& index)
+{
+    std::ostringstream out;
+
+    out << std::setprecision(std::numeric_limits<float>::max_digits10); // each float comes back the same
+    for (const DemoRound& round : index.rounds) {
+        out << "round " << round.start << '\n';
+    }
+    for (const DemoKill& kill : index.kills) {
+        out << "death " << kill.time << ' ' << kill.victim.client << '\n';
+    }
+    for (const DemoShot& shot : index.shots) {
+        bool isNumbers = true; // those of a broken demo may not be
+
+        Demo_ShotNumbers(shot, [&](auto number) { isNumbers &= std::isfinite(static_cast<float>(number)); });
+        if (isNumbers) {
+            out << "shot";
+            Demo_ShotNumbers(shot, [&](auto number) { out << ' ' << number; });
+            out << '\n';
+        }
+    }
+    out << "end " << index.duration << '\n';
+    return out.str();
 }

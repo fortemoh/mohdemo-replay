@@ -509,22 +509,6 @@ Snapshot *DemoReader::FindSnapshot(unsigned number)
     return snapshot.valid && snapshot.messageNum == number ? &snapshot : nullptr;
 }
 
-int Demo_Shown(const playerState_t& ps, int recorder)
-{
-    const int  flags    = CPT_NormalizePlayerStateFlags(ps.net_pm_flags);
-    const bool isCamera = flags & PMF_CAMERA_VIEW;
-    const int  followed = IsClient(ps.stats[STAT_INFOCLIENT]) ? ps.stats[STAT_INFOCLIENT] : -1;
-
-    if (!(flags & PMF_SPECTATING)) {
-        // a turret's camera is their own view, any other is the level's
-        return isCamera && !(flags & PMF_TURRET) ? -1 : recorder;
-    }
-
-    // from behind them, or their own view, which Reloaded servers send under their number (SVF_VIEWCLIENT); stock ones
-    // can leave an unspawned spectator's at 0
-    return isCamera || (ps.clientNum != recorder && ps.clientNum == followed) ? followed : -1;
-}
-
 void DemoReader::AdvanceTime(int serverTime)
 {
     if (!started && next.valid && !(next.flags & SNAPFLAG_NOT_ACTIVE)) {

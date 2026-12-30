@@ -16,7 +16,7 @@ if sys.platform == "win32":
 from PySide6.QtCore import QObject, QProcess, Qt, QTimer, Signal
 
 from . import store
-from .runtime import configure_child_env
+from .runtime import configure_child_env, tool_path
 from .settings import VIEWMODEL_CVARS, Encoding, Look, config_path
 
 PIPE = "replay_pipe"
@@ -137,6 +137,7 @@ class Game(QObject):
         self._process.finished.connect(self._finished)
         # queued: on Windows, one that can't start tells so before start() returns
         self._process.errorOccurred.connect(self._process_error, Qt.ConnectionType.QueuedConnection)
+        self._reader = QProcess(self)  # reads the demo ahead
         self._exe, self._files = exe, files
         self._make_home()
 
@@ -154,8 +155,11 @@ class Game(QObject):
         a file's can be any bytes, and what's in a command can't."""
         self._plays += 1
         self._demo = f"d{self._plays}"
-        _link_file(demo, os.path.join(self._main, "demos", f"{self._demo}.dm3"))
-        self._then = [self._clip_list(clips, whole), *([f"demovideo {video}"] if video else [])]
+        linked = os.path.join(self._main, "demos", f"{self._demo}.dm3")
+        _link_file(demo, linked)
+        self._read(linked)
+        self._then = [f"demoevents {self._demo}.events", self._clip_list(clips, whole),
+                      *([f"demovideo {video}"] if video else [])]
         self._ends = ((lambda state: not state.recording) if video else
                       (lambda state: state.over and not whole))
         self._send(f"demo {self._demo}")
@@ -163,7 +167,7 @@ class Game(QObject):
     def mark(self, clips: list[str]) -> None:
         """Changes where the keys go in the demo that plays whole."""
         if self._then:
-            self._then = [self._clip_list(clips, True)]
+            self._then[1] = self._clip_list(clips, True)
         elif self._ends:
             self._send(self._clip_list(clips, True))
 
@@ -213,6 +217,14 @@ class Game(QObject):
                 file.write('set {} "{}"\n'.format(name, value.replace('"', "")))
             file.writelines(f'bind {key} "{command}"\n' for key, command in BINDS.items())
 
+    def _read(self, demo: str) -> None:
+        """Has the tool read the demo ahead while the game loads it, for the game to know what's to come."""
+        self._reader.kill()
+        self._reader = QProcess(self)
+        configure_child_env(self._reader)
+        self._reader.setStandardOutputFile(os.path.join(self._main, f"{self._demo}.events"))
+        self._reader.start(tool_path(self._exe), ["events", demo])
+
     def _clip_list(self, clips: list[str], whole: bool) -> str:
         """The command that plays them."""
         with open(os.path.join(self._main, f"{self._demo}.clips"), "w", encoding="ascii") as file:
@@ -254,7 +266,7 @@ class Game(QObject):
                 state = store.build(State, json.load(file))
         except (OSError, json.JSONDecodeError):
             return
-        if state == self.state:
+        if state == self.state and not self._then:
             return
         self.state = state
         if state.ack < self._ack or not self._ends:
@@ -263,7 +275,8 @@ class Game(QObject):
             self._ends = None
             self.failed.emit(state.error)
         elif self._then:
-            if state.demo == self._demo and state.time > 0 and not state.seeking:
+            read = self._reader.state() == QProcess.ProcessState.NotRunning
+            if read and state.demo == self._demo and state.time > 0 and not state.seeking:
                 commands, self._then = self._then, None
                 self._send(*commands)
         elif self._ends(state):
@@ -288,6 +301,8 @@ class Game(QObject):
         self._ends = None
         if not self._videos:
             self._keep_config()
+        self._reader.kill()
+        self._reader.waitForFinished()  # or its file can't be deleted on Windows
         _unlink_dir(os.path.join(self._main, "videos"))
         shutil.rmtree(self._home, ignore_errors=True)
         self.exited.emit(why)

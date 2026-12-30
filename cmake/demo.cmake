@@ -2,17 +2,12 @@ include_guard(GLOBAL)
 
 include(utils/set_output_dirs)
 
-# What happens in demos: compiled into the game too
-set(DEMO_SOURCES
+# What happens in demos, which frags and clips to show of it, and the message code to read them
+add_library(demo STATIC EXCLUDE_FROM_ALL
     ${SOURCE_DIR}/demo/demo_index.cpp
     ${SOURCE_DIR}/demo/demo_obituary.cpp
-    ${SOURCE_DIR}/demo/demo_roster.cpp
-)
-
-# The same, which frags and clips to show, and the message code it needs, for programs without the game
-add_library(demo STATIC EXCLUDE_FROM_ALL
-    ${DEMO_SOURCES}
     ${SOURCE_DIR}/demo/demo_plan.cpp
+    ${SOURCE_DIR}/demo/demo_roster.cpp
     ${SOURCE_DIR}/demo/demo_standalone.cpp
     ${SOURCE_DIR}/qcommon/msg.cpp
     ${SOURCE_DIR}/qcommon/huffman.cpp

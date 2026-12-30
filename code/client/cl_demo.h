@@ -47,10 +47,10 @@ void CL_DemoDrawNumber(void);
 
 // whether a demo doesn't show a message in the middle of the screen
 bool CL_DemoHidesCenterPrint(const char *text);
-// whether round-mode deaths come from the demo's index rather than the scoreboard cvar
+// whether round-mode deaths come from the demo's events rather than the scoreboard cvar
 bool CL_DemoTracksDeaths(int gametype);
-// whether a player has died since the current round began, by the demo's index
-bool CL_DemoDeadThisRound(int client);
+// marks who has died since the current round began
+void CL_DemoMarkDead(qboolean dead[MAX_CLIENTS]);
 
 // cgame's
 void CL_DemoView(int serverTime, demoView_t *view);
@@ -71,7 +71,7 @@ static inline bool CL_DemoSeeking(void) { return false; }
 static inline void CL_DemoDrawNumber(void) {}
 static inline bool CL_DemoHidesCenterPrint(const char *text) { (void)text; return false; }
 static inline bool CL_DemoTracksDeaths(int gametype) { (void)gametype; return false; }
-static inline bool CL_DemoDeadThisRound(int client) { (void)client; return false; }
+static inline void CL_DemoMarkDead(qboolean dead[MAX_CLIENTS]) { (void)dead; }
 
 static inline void CL_DemoView(int serverTime, demoView_t *view)
 {

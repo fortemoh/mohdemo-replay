@@ -1,7 +1,6 @@
 """The main window: ties the demos, the videos and the game together."""
 
 import os
-import sys
 from collections.abc import Callable
 from itertools import groupby
 
@@ -16,15 +15,13 @@ from .jobs import Clip, Job, make_jobs
 from .player import Player
 from .queueview import QueueView
 from .record_dialog import Offer, RecordDialog
+from .runtime import tool_path
 from .settings import Settings
 from .settings_dialog import SettingsDialog
 from .text import about, clock, count, demo_name, shown
 from .tool import Demo, Filter, Listing, Tool
 from .videos import Videos
 from .widgets import faint, on_click, record_icon
-
-TOOL = "mohdemo.exe" if sys.platform == "win32" else "mohdemo"  # next to the game
-
 
 class Window(QMainWindow):
     closed = Signal()  # and all it ran has ended
@@ -130,8 +127,7 @@ class Window(QMainWindow):
         self._rescan()
 
     def _rescan(self) -> None:
-        program = os.path.join(os.path.dirname(self.settings.exe), TOOL)
-        self.tool.open(program, self.settings.demos, self._opened)
+        self.tool.open(tool_path(self.settings.exe), self.settings.demos, self._opened)
 
     def _opened(self, demos: int) -> None:
         self._total = demos

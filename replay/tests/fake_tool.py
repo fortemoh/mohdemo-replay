@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Stands in for `mohdemo serve` (docs/replay-design.md): demos are JSON files with
-what the tool would find in them, and a few of its rules, in short.
+"""Stands in for `mohdemo` (docs/replay-design.md): demos are JSON files with what the
+tool would find in them, and a few of its rules, in short.
 
-A demo with "bad" can't be indexed. The word "quit" searched makes the tool quit.
+A demo with "bad" can't be indexed, and `mohdemo events` can't read it. The word "quit" searched makes the tool quit.
 """
 
 import json
@@ -113,6 +113,13 @@ def _watch_parent() -> None:
 
 def main() -> None:
     _watch_parent()
+    if sys.argv[1] == "events":
+        with open(sys.argv[2], encoding="utf-8") as opened:
+            demo = json.load(opened)
+        if "bad" in demo:
+            sys.exit(demo["bad"])
+        print("round 0", *(f"death {kill['time']} 1" for kill in demo["kills"]), f"end {demo['duration']}", sep="\n")
+        return
     demos = {}
     for line in sys.stdin.buffer:
         request, number, *values = line.rstrip(b"\r\n").decode("utf-8", "surrogateescape").split("\t")

@@ -25,7 +25,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //
 // A demo only plays forward: going back starts it again, and reading ahead to
 // a time isn't drawn. For cgame that's a jump in time (demoView_t.jumps).
-// Demo times are msec from the demo's first snapshot, as in its index.
+// Demo times are msec from the demo's first snapshot, as in its events.
 
 #include "client.h"
 #include "cl_demo.h"
@@ -33,7 +33,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "cl_uiextras.h"
 #include "cl_video.h"
 #include "omaha/snd_renderer.h"
-#include "../demo/demo_index.h"
+#include "../demo/demo_events.h"
 #include "../demo/demo_json.h"
 
 #include <algorithm>
@@ -57,7 +57,7 @@ struct ListedClip {
 static struct {
     std::string             name; // as given to the demo command
     std::string             path;
-    DemoIndex               index;
+    DemoEvents              events;    // none unless demoevents gave them
     int                     startTime; // server time of the first snapshot, 0 when not read yet
     int                     seek = -1; // the time sought, -1 for none
     bool                    landed;    // on it, in the last frame
@@ -141,7 +141,7 @@ To a time of the demo: read ahead to in the next frames (CL_DemoSeek)
 static void CL_DemoJump(int time)
 {
     demo.over = false;
-    demo.seek = std::clamp(time, 0, std::max(demo.index.duration - 1, 0));
+    demo.seek = std::max(demo.events.duration ? std::min(time, demo.events.duration - 1) : time, 0);
     if (clc.state == CA_ACTIVE && demo.startTime + demo.seek < cl.serverTime) {
         CL_DemoRestart();
     }
@@ -305,7 +305,6 @@ static void CL_DemoWriteState(void)
 
     state.Number("ack", demo.ack)
         .Path("demo", playing ? demo.name : "")
-        .Number("duration", playing ? demo.index.duration : 0)
         .Flag("paused", playing && demo.paused)
         .Flag("seeking", CL_DemoSeeking())
         .Number("clip", clip ? demo.clip + 1 : 0)
@@ -445,37 +444,29 @@ bool CL_DemoHidesCenterPrint(const char *text)
 
 bool CL_DemoTracksDeaths(int gametype)
 {
-    return clc.demoplaying && (gametype == GT_TEAM_ROUNDS || gametype == GT_OBJECTIVE);
+    return clc.demoplaying && demo.events.duration && (gametype == GT_TEAM_ROUNDS || gametype == GT_OBJECTIVE);
 }
 
-// whether a player has died since the current round began, by the demo's index:
-// a jump into a round skips the death messages that happened before it
-bool CL_DemoDeadThisRound(int client)
+// marks who has died since the current round began: a jump into it skips the messages that told so
+void CL_DemoMarkDead(qboolean dead[MAX_CLIENTS])
 {
-    if (!clc.demoplaying || !demo.startTime || client < 0 || client >= MAX_CLIENTS) {
-        return false;
+    if (!demo.startTime) {
+        return;
     }
 
-    const int now = cl.snap.valid ? cl.snap.serverTime - demo.startTime : CL_DemoTime();
+    const int now   = cl.snap.valid ? cl.snap.serverTime - demo.startTime : CL_DemoTime();
     int       start = 0;
 
-    for (const DemoRound& round : demo.index.rounds) {
-        if (round.start <= now) {
-            start = round.start;
-        } else {
-            break;
+    for (const int round : demo.events.rounds) {
+        if (round <= now) {
+            start = round;
         }
     }
-
-    auto kill = std::lower_bound(
-        demo.index.kills.begin(), demo.index.kills.end(), start, [](const DemoKill& k, int time) { return k.time < time; }
-    );
-    for (; kill != demo.index.kills.end() && kill->time <= now; ++kill) {
-        if (kill->victim.client == client) {
-            return true;
+    for (const DemoDeath& death : demo.events.deaths) {
+        if (death.time >= start && death.time <= now && death.client >= 0 && death.client < MAX_CLIENTS) {
+            dead[death.client] = qtrue;
         }
     }
-    return false;
 }
 
 static bool CL_DemoReadView(const std::string& name, demoViewType_t *view)
@@ -531,7 +522,7 @@ void CL_DemoBaseline(int number, entityState_t *state)
 
 int CL_DemoShots(int client, int startTime, int endTime, demoShotInfo_t *shots, int maxShots)
 {
-    const std::vector<DemoShot>& all = demo.index.shots;
+    const std::vector<DemoShot>& all = demo.events.shots;
     int                          num = 0;
 
     startTime -= demo.startTime;
@@ -568,7 +559,7 @@ int CL_DemoShots(int client, int startTime, int endTime, demoShotInfo_t *shots, 
 ====================
 CL_DemoOpen
 
-Finds a demo in demos/ and reads its index
+Finds a demo in demos/
 ====================
 */
 static bool CL_DemoOpen(const char *name)
@@ -582,7 +573,7 @@ static bool CL_DemoOpen(const char *name)
             CL_DemoStopVideo();
             demo.name  = name;
             demo.path  = path;
-            demo.index = Demo_BuildIndex([file](void *buffer, int len) { return (int)FS_Read(buffer, len, file); });
+            demo.events = {};
             demo.clips.clear();
             demo.clipsOnly = false;
             demo.clip      = 0;
@@ -621,41 +612,11 @@ static void CL_DemoGo(int time)
     CL_DemoJump(demo.clipsOnly ? std::max(time, demo.clips[demo.clip].start) : time);
 }
 
-// seconds, or minutes:seconds
-static bool CL_DemoReadTime(const char *text, int *msec)
-{
-    double minutes = 0, seconds;
-    char   more;
-
-    if (sscanf(text, "%lf:%lf%c", &minutes, &seconds, &more) != 2) {
-        minutes = 0;
-        if (sscanf(text, "%lf%c", &seconds, &more) != 1) {
-            return false;
-        }
-    }
-    *msec = (int)lrint((minutes * 60 + seconds) * 1000);
-    return true;
-}
-
-static void CL_DemoSeek_f(void)
-{
-    int time;
-
-    if (!CL_DemoReadTime(Cmd_Argv(1), &time)) {
-        Com_Printf("demoseek <seconds or minutes:seconds>: goes to a time of the demo\n");
-    } else if (CL_DemoPlaying()) {
-        CL_DemoGo(time);
-    }
-}
-
+// seconds forward, or back when it's negative
 static void CL_DemoSkip_f(void)
 {
-    int time;
-
-    if (!CL_DemoReadTime(Cmd_Argv(1), &time)) {
-        Com_Printf("demoskip <seconds>: goes forward, or back when it's negative\n");
-    } else if (CL_DemoPlaying()) {
-        CL_DemoGo(CL_DemoTime() + time);
+    if (CL_DemoPlaying()) {
+        CL_DemoGo(CL_DemoTime() + (int)(atof(Cmd_Argv(1)) * 1000));
     }
 }
 
@@ -678,7 +639,7 @@ static int CL_DemoWay(void)
     return Q_stricmp(way, "next") ? -1 : 1;
 }
 
-// to the start of the next round or level, or of the last one that began over 3 seconds ago
+// to the start of the next round, or of the last one that began over 3 seconds ago
 static void CL_DemoRound_f(void)
 {
     const int way = CL_DemoWay();
@@ -687,27 +648,43 @@ static void CL_DemoRound_f(void)
         return;
     }
 
-    const int  time = CL_DemoTime();
-    int        to   = way > 0 ? INT_MAX : 0;
-    const auto look = [&](int start) {
-        if (way > 0 && start > time) {
-            to = std::min(to, start);
-        } else if (way < 0 && start < time - 3000) {
-            to = std::max(to, start);
-        }
-    };
+    const int time = CL_DemoTime();
+    int       to   = way > 0 ? INT_MAX : 0;
 
-    for (const DemoRound& round : demo.index.rounds) {
-        look(round.start);
-    }
-    for (const DemoLevel& level : demo.index.levels) {
-        look(level.time);
+    for (const int round : demo.events.rounds) {
+        if (way > 0 && round > time) {
+            to = std::min(to, round);
+        } else if (way < 0 && round < time - 3000) {
+            to = std::max(to, round);
+        }
     }
     if (to == INT_MAX) {
         Com_Printf("There's no next round.\n");
     } else {
         CL_DemoGo(to);
     }
+}
+
+// what the tool read ahead of the demo that plays (demo_events.h)
+static void CL_DemoEvents_f(void)
+{
+    char *text;
+
+    if (!CL_DemoPlaying()) {
+        return;
+    }
+    demo.events = {};
+    if (FS_ReadFile(Cmd_Argv(1), (void **)&text) >= 0) {
+        std::istringstream in(text);
+        DemoEvents         events;
+
+        FS_FreeFile(text);
+        if (Demo_ReadEvents(in, events)) {
+            demo.events = std::move(events);
+            return;
+        }
+    }
+    CL_DemoFail("What's in the demo couldn't be read");
 }
 
 static bool CL_DemoReadClip(const std::string& line, ListedClip& clip)
@@ -812,16 +789,16 @@ static const struct {
     const char *name;
     xcommand_t  function;
 } cl_demoCommands[] = {
-    {"demo",      CL_Demo_f       },
-    {"demoseek",  CL_DemoSeek_f   },
-    {"demoskip",  CL_DemoSkip_f   },
-    {"demopause", CL_DemoPause_f  },
-    {"demoround", CL_DemoRound_f  },
-    {"democlips", CL_DemoClips_f  },
-    {"democlip",  CL_DemoClip_f   },
-    {"demovideo", CL_DemoVideo_f  },
-    {"stopvideo", CL_DemoStopVideo},
-    {"demoack",   CL_DemoAck_f    },
+    {"demo",       CL_Demo_f       },
+    {"demoskip",   CL_DemoSkip_f   },
+    {"demopause",  CL_DemoPause_f  },
+    {"demoround",  CL_DemoRound_f  },
+    {"demoevents", CL_DemoEvents_f },
+    {"democlips",  CL_DemoClips_f  },
+    {"democlip",   CL_DemoClip_f   },
+    {"demovideo",  CL_DemoVideo_f  },
+    {"stopvideo",  CL_DemoStopVideo},
+    {"demoack",    CL_DemoAck_f    },
 };
 
 void CL_DemoInit(void)

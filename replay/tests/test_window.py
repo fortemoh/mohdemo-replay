@@ -200,7 +200,8 @@ class WindowTest(Case):
         self.wait(lambda: window.message.text() == "Played 4 clips live", window.player.told,
                   window.tool._process.readyReadStandardOutput)
         self.assertEqual([command for command in self.commands() if "demoack" not in command],
-                         ["demo d1", "democlips d1.clips", "demo d2", "democlips d2.clips"])
+                         ["demo d1", "demoevents d1.events", "democlips d1.clips",
+                          "demo d2", "demoevents d2.events", "democlips d2.clips"])
         self.assertFalse(os.path.exists(self.path("videos")))
         # looking otherwise takes another game
         window.settings.look = Look(viewmodel="none")

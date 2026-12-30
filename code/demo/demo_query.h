@@ -52,5 +52,7 @@ DemoQuery Demo_ParseQuery(const std::vector<std::string>& fields);
 
 // the demos a query lists, their players and all recorders
 void Demo_AnswerQuery(JsonObject& answer, const std::vector<DemoEntry>& demos, const DemoQuery& query);
+// what the game is told of a demo (demo_events.h)
+std::string Demo_Events(const DemoIndex& index);
 // the clips of a demo
 void Demo_AnswerClips(JsonObject& answer, const DemoIndex& index, const DemoFilter& filter);

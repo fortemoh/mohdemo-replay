@@ -91,7 +91,6 @@ if(BUILD_DEMO_REPLAY)
     list(APPEND CLIENT_SOURCES
         ${SOURCE_DIR}/client/cl_demo.cpp
         ${SOURCE_DIR}/client/cl_video.cpp
-        ${DEMO_SOURCES}
     )
 endif()
 

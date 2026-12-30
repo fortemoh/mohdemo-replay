@@ -46,7 +46,8 @@ class GameTest(Case):
                   ["0 1000 recorded -1 0"])
         self.wait(lambda: self.heard, *self.signals)
         self.assertEqual(self.heard[0][0], "over")
-        self.assertEqual(self.commands(), ["demo d1", "demoack 1", "democlips d1.clips", "demoack 2"])
+        self.assertEqual(self.commands(), ["demo d1", "demoack 1", "demoevents d1.events", "democlips d1.clips",
+                                           "demoack 2"])
 
     def test_an_error_is_told_and_the_game_goes_on(self):
         game = self.start()
@@ -56,6 +57,12 @@ class GameTest(Case):
         game.play(self.demo("b"), ["0 1000 recorded -1 0"])
         self.wait(lambda: len(self.heard) > 1, *self.signals)
         self.assertEqual(self.heard[1][0], "over")
+
+    def test_a_demo_the_tool_cant_read_is_told(self):
+        game = self.start()
+        game.play(self.demo("a", bad="It isn't a demo"), ["0 1000 recorded -1 0"])
+        self.wait(lambda: self.heard, *self.signals)
+        self.assertEqual(self.heard, [("failed", "What's in the demo couldn't be read")])
 
     def test_whole_demo_with_marks_that_change(self):
         game = self.start()

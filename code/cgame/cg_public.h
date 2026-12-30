@@ -82,7 +82,7 @@ extern "C" {
     // Replay: STAT_INFOCLIENT_HEALTH of a player shown whose health the demo doesn't have
 #define DEMO_NO_HEALTH -999
 
-    // Replay: a shot, as the demo's index has it (code/demo/demo_index.h), with server times
+    // Replay: a shot, as the demo's events have it (code/demo/demo_events.h), with server times
     typedef struct {
         int    time;
         vec3_t start; // the shooter's eyes

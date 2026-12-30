@@ -10,6 +10,7 @@ from PySide6.QtCore import QProcess, QProcessEnvironment
 from .settings import Settings
 
 GAME = "mohreloaded.exe" if sys.platform == "win32" else "mohreloaded"
+TOOL = "mohdemo.exe" if sys.platform == "win32" else "mohdemo"
 FFMPEG = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
 DEMO_EXTENSIONS = (".dm3", ".dm_8")
 
@@ -127,6 +128,11 @@ def normalize_game_folder(folder: str) -> str:
         if parent and has_game_files(parent):
             return parent
     return cleaned
+
+
+def tool_path(exe: str) -> str:
+    """The demo tool, next to the game."""
+    return os.path.join(os.path.dirname(exe), TOOL)
 
 
 def find_bundled_exe(base: str | None = None) -> str:

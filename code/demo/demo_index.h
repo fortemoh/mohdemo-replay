@@ -22,12 +22,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // demo_index.h: what happens in a demo, read in one pass without playing it
 //
-// Needs only the message code, so the game, the mohdemo tool and the tests share
-// it. Reads Allied Assault demos. Times are msec from the demo's first snapshot
+// Needs only the message code. Reads Allied Assault demos. Times are msec from the demo's first snapshot
 // and never go back. Text is as the demo has it (Latin-1, color codes in).
 
 #pragma once
 
+#include "demo_events.h"
 #include "../qcommon/q_shared.h"
 #include "../qcommon/qcommon.h"
 
@@ -80,24 +80,6 @@ struct DemoRound {
     int end   = -1; // when the result was told, -1 if it wasn't
 };
 
-struct DemoShot {
-    int    time      = 0;
-    int    client    = -1;
-    bool   scopedGun = false; // a rifle with a scope
-    vec3_t start     = {};    // the shooter's eyes
-    vec3_t end       = {};
-    int    hitClient = -1; // the player it went through
-    vec3_t hit       = {}; // where, from their origin
-    vec3_t point     = {}; // and in the world, its end for none
-    int    killed    = -1; // the player it killed
-    // the shooter's pitch and yaw in the snapshot before, its own and the next;
-    // time 0 for one they aren't in
-    int    aimTimes[3] = {};
-    float  aims[3][2]  = {};
-    float  speed       = 0;
-    int    scopeTime   = 0; // from when the shooter had a scope on, by how they moved and shot, 0 for none
-};
-
 struct DemoIndex {
     int                      duration  = 0;
     bool                     truncated = false; // stopped at broken data
@@ -115,4 +97,3 @@ struct DemoIndex {
 using DemoRead = std::function<int(void *buffer, int len)>;
 
 DemoIndex Demo_BuildIndex(const DemoRead& read);
-int       Demo_Shown(const playerState_t& ps, int recorder); // the player a snapshot shows, -1 for none

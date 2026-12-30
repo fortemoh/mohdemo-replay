@@ -835,7 +835,7 @@ static void Comp_Roster(int gametype)
         comp.sbCount = sb->modificationCount;
         sscanf(sb->string, "%d %d %64s", &comp.sbScore[0], &comp.sbScore[1], dead);
         // in round-mode demos a jump can carry an older round's scores over;
-        // CL_DemoDeadThisRound has this round's deaths from the demo's index
+        // CL_DemoMarkDead has this round's deaths from the demo's events
         if (!CL_DemoTracksDeaths(gametype)) { // Replay:
             for (i = 0; dead[i] && i < MAX_CLIENTS; i++) {
                 comp.dead[i] = dead[i] == '1';
@@ -872,11 +872,7 @@ static void Comp_Roster(int gametype)
         comp.dead[ps->clientNum] = ps->stats[STAT_HEALTH] <= 0;
     }
     if (CL_DemoTracksDeaths(gametype)) { // Replay:
-        for (i = 0; i < MAX_CLIENTS; i++) {
-            if (CL_DemoDeadThisRound(i)) {
-                comp.dead[i] = qtrue;
-            }
-        }
+        CL_DemoMarkDead(comp.dead);
     }
     // (the snapshot's own player's uniform: ours, or the followed player's through their eyes)
     if (ps->stats[STAT_TEAM] == TEAM_ALLIES || ps->stats[STAT_TEAM] == TEAM_AXIS) {

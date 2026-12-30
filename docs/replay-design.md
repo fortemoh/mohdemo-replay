@@ -33,8 +33,10 @@ results, one owner for each job, and as few changes to stock files as possible.
 | Aim | `code/cgame/cg_demoaim.c` | the crosshair and the sniper scope |
 | App | `replay/` | lists, filters, queue, settings |
 
-The game links the library too: it reads the index of the demo it plays, for
-the rounds and the shots. It knows nothing of filters.
+The game reads no demo ahead. The app has the tool do it (`mohdemo events <demo>`)
+while the game loads the demo, and gives it what's to come: the rounds, the deaths
+and the shots (`demo_events.h`). Played from the game's console, without the app, a
+demo has none: no round to jump to, and the crosshair and scopes as far as it tells.
 
 ## The tool, `mohdemo`
 
@@ -63,7 +65,7 @@ and mtime are both equal. `indexed` lists all that failed so far.
 
 ## The game
 
-Commands: `demoseek`, `demoskip`, `demopause`, `demoround next|prev`,
+Commands: `demoskip`, `demopause`, `demoround next|prev`, `demoevents <file>`,
 `democlips <file>`, `democlip next|prev`, `demovideo <name>`, `stopvideo`,
 `demoack <n>`.
 
@@ -82,7 +84,7 @@ Only `cl_demo.cpp` reads them; cgame asks `cgi.DemoView()`.
 several demos are one recording session per demo, in one game process.
 
 `demostate.json`, replaced atomically: `ack` (the last `demoack`), `demo`,
-`time`, `duration`, `paused`, `seeking`, `clip` (from 1), `over` (the last clip
+`time`, `paused`, `seeking`, `clip` (from 1), `over` (the last clip
 has played), `recording`, `frames`, `error` (the last failure, in words). The app never reads the game's log.
 
 ## What is shown

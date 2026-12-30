@@ -178,7 +178,7 @@ class Game:
         self.demo = {}
         self.clips, self.whole = None, False
         self.video, self.played = "", []
-        self.state = {"ack": 0, "demo": "", "time": 0, "duration": 0, "paused": False, "seeking": False, "clip": 0,
+        self.state = {"ack": 0, "demo": "", "time": 0, "paused": False, "seeking": False, "clip": 0,
                       "over": False, "recording": "", "frames": 0, "error": ""}
         self.told = None
 
@@ -257,7 +257,12 @@ class Game:
         if self.goes_wrong("load"):
             self.state["error"] = "Couldn't load maps/dm/custom.bsp"
             return
-        self.state |= {"demo": name, "time": 1, "duration": self.demo["duration"]}
+        self.state |= {"demo": name, "time": 1}
+
+    def do_demoevents(self, name: str) -> None:
+        with open(os.path.join(self.main, name), encoding="ascii") as file:
+            if not file.read().endswith(f"end {self.demo['duration']}\n"):
+                self.state["error"] = "What's in the demo couldn't be read"
 
     def do_democlips(self, name: str, everything: str = "") -> None:
         with open(os.path.join(self.main, name), encoding="ascii") as file:
@@ -309,7 +314,7 @@ class Game:
     def play(self) -> None:
         state = self.state
         if self.clips is None or self.whole:
-            state["time"] = min(state["time"] + STEP, state["duration"])
+            state["time"] = min(state["time"] + STEP, self.demo["duration"])
             return
         start, end, view, client, number = self.clips[state["clip"] - 1]
         to = min(state["time"] + STEP, int(end))

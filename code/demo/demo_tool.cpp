@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // demo_tool.cpp: mohdemo, which tells what's in demos without the game
 //
 //   mohdemo serve [cache file]  answers the replay app (docs/replay-design.md)
+//   mohdemo events <demo>       prints what the game is told of a demo
 
 #include "demo_cache.h"
 #include "demo_index.h"
@@ -782,19 +783,22 @@ int main(int argc, char **argv)
         return PackOneDemo(args[2]);
     }
 #endif
-    if (command == "serve" && args.size() <= 3) {
-        try {
+    try {
+        if (command == "events" && args.size() == 3) {
+            return fputs(Demo_Events(ReadDemo(Demo_PathFromUtf8(args[2]))).c_str(), stdout) < 0;
+        }
+        if (command == "serve" && args.size() <= 3) {
             const fs::path cache = args.size() > 2 ? Demo_PathFromUtf8(args[2]) : DefaultCache();
 
             fs::create_directories(fs::absolute(cache).parent_path());
             Server(cache).Run();
             return 0;
-        } catch (const std::exception& error) {
-            fprintf(stderr, "%s\n", error.what());
-            return 1;
         }
+    } catch (const std::exception& error) {
+        fprintf(stderr, "%s\n", error.what());
+        return 1;
     }
 
-    fprintf(stderr, "Usage: mohdemo serve [cache file]\n");
+    fprintf(stderr, "Usage: mohdemo serve [cache file]\n       mohdemo events <demo>\n");
     return 2;
 }

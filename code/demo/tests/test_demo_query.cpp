@@ -28,10 +28,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "demo_writer.h"
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
+#include <type_traits>
 
 #ifdef _WIN32
 #    ifndef WIN32_LEAN_AND_MEAN
@@ -264,6 +267,37 @@ static void TestServers()
     }
 }
 
+// what the game is told of a demo comes back the same, or not at all when a part is missing
+static void TestEvents()
+{
+    DemoIndex index = Demo();
+    DemoShot  shot;
+    int       next = 0;
+
+    Demo_ShotNumbers(shot, [&](auto& number) { number = static_cast<std::decay_t<decltype(number)>>(++next / 7.0); });
+    index.shots.assign(2, shot);
+    index.shots[1].aims[2][1] = NAN; // of a broken demo
+
+    const std::string text = Demo_Events(index);
+    for (size_t size = 0; size <= text.size(); size++) {
+        std::istringstream in(text.substr(0, size));
+        DemoEvents         events;
+
+        CHECK_EQUAL(Demo_ReadEvents(in, events), size == text.size());
+        if (size == text.size()) {
+            CHECK_EQUAL(events.duration, 600000);
+            CHECK(events.rounds == std::vector<int>({0, 95000}));
+            CHECK_EQUAL(events.deaths.size(), 3u);
+            CHECK_EQUAL(events.deaths[2].time, 100000);
+            CHECK_EQUAL(events.deaths[2].client, 2);
+            CHECK_EQUAL(events.shots.size(), 1u);
+            CHECK_EQUAL(events.shots[0].time, shot.time);
+            CHECK_EQUAL(events.shots[0].speed, shot.speed);
+            CHECK_EQUAL(events.shots[0].aims[2][1], shot.aims[2][1]);
+        }
+    }
+}
+
 static void TestClips()
 {
     JsonObject answer;
@@ -436,6 +470,7 @@ int main(int argc, char **argv)
     TestQueries();
     TestShortDemos();
     TestServers();
+    TestEvents();
     TestClips();
     if (argc > 1) {
         TestTool(folder, argv[1]);

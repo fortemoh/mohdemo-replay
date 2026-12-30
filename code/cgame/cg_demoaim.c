@@ -147,7 +147,7 @@ static float CG_DemoGunValue(const dtiki_t *tiki, const char *name, int arg, flo
 ===============
 CG_DemoScope
 
-The zoom of the scope a player the demo doesn't show has on, 0 for none: from when the demo's index has it come on for
+The zoom of the scope a player the demo doesn't show has on, 0 for none: from when the demo's events have it come on for
 a shot, till a moment after, but not while they reload or change guns
 ===============
 */
