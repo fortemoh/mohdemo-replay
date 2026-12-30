@@ -28,17 +28,10 @@ fi
 
 ln -sfn "$INSTALL_DIR/MoH-Demo-Replay" "$BIN_DIR/mohdemo-replay"
 
-cat > "$APPS_DIR/mohdemo-replay.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=MoH Demo Replay
-Comment=Browse Allied Assault demos and record frag videos
-Exec="$INSTALL_DIR/MoH-Demo-Replay" %f
-Icon=mohdemo-replay
-Terminal=false
-Categories=Game;AudioVideo;Video;
-StartupWMClass=mohreplay
-EOF
+{
+    grep -v "^Exec=" "$INSTALL_DIR/mohdemo-replay.desktop"
+    echo "Exec=\"$INSTALL_DIR/MoH-Demo-Replay\" %f"
+} > "$APPS_DIR/mohdemo-replay.desktop"
 
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true

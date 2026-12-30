@@ -143,6 +143,8 @@ def main() -> None:
                       os.path.join(dist, "install.sh"), executable=True)
             copy_file(os.path.join(ROOT, "packaging", "linux", "uninstall.sh"),
                       os.path.join(dist, "uninstall.sh"), executable=True)
+            copy_file(os.path.join(ROOT, "packaging", "linux", "mohdemo-replay.desktop"),
+                      os.path.join(dist, "mohdemo-replay.desktop"))
 
     # 6. Quick-start README
     readme_src = os.path.join(ROOT, "packaging", f"README-{args.platform}.txt")
@@ -164,7 +166,7 @@ def smoke_test(dist: str, platform: str, *, expect_linux_installer: bool = False
     if is_win:
         required += list(VC_CRT_REQUIRED)
     elif expect_linux_installer:
-        required += ["install.sh", "uninstall.sh"]
+        required += ["install.sh", "uninstall.sh", "mohdemo-replay.desktop"]
     for name in required:
         path = os.path.join(dist, name)
         if not os.path.isfile(path):
