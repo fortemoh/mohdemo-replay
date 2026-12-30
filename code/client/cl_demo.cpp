@@ -33,7 +33,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "cl_uiextras.h"
 #include "cl_video.h"
 #include "omaha/snd_renderer.h"
-#include "../qcommon/bg_compat.h"
 #include "../demo/demo_index.h"
 #include "../demo/demo_json.h"
 
@@ -492,22 +491,6 @@ static bool CL_DemoReadView(const std::string& name, demoViewType_t *view)
     return true;
 }
 
-// the player a snapshot shows, whom the recorder follows when it isn't them, or -1
-static int CL_DemoShown(const playerState_t& ps)
-{
-    if (!(ps.pm_flags & PMF_SPECTATING)) {
-        return ps.clientNum;
-    }
-    if (ps.pm_flags & PMF_CAMERA_VIEW) {
-        return ps.stats[STAT_INFOCLIENT];
-    }
-    // Reloaded server-side first-person follow (SVF_VIEWCLIENT); stock servers can leave unspawned spectators at 0
-    if (ps.clientNum != clc.clientNum && ps.clientNum == ps.stats[STAT_INFOCLIENT]) {
-        return ps.clientNum;
-    }
-    return -1;
-}
-
 void CL_DemoView(int serverTime, demoView_t *view)
 {
     size_t i = demo.clip;
@@ -518,7 +501,7 @@ void CL_DemoView(int serverTime, demoView_t *view)
 
         if (snap.valid && snap.messageNum == number && snap.serverTime <= serverTime) {
             view->gunTime = demo.gunTimes[number & PACKET_MASK];
-            view->client  = CL_DemoShown(snap.ps);
+            view->client  = Demo_Shown(snap.ps, clc.clientNum);
             break;
         }
     }

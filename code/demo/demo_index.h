@@ -118,6 +118,7 @@ struct DemoIndex {
 using DemoRead = std::function<int(void *buffer, int len)>;
 
 DemoIndex                 Demo_BuildIndex(const DemoRead& read);
+int                       Demo_Shown(const playerState_t& ps, int recorder); // the player a snapshot shows, -1 for none
 const char               *Demo_LevelRules(const DemoLevel& level); // "realism", "default", "mixed" or ""
 const char               *Demo_WeaponName(DemoWeapon weapon);
 std::optional<DemoWeapon> Demo_WeaponNamed(const std::string& name);

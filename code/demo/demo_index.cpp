@@ -162,7 +162,6 @@ namespace
         void SetAim(DemoShot& shot, int which, const Snapshot& snapshot) const;
 
         Snapshot *FindSnapshot(unsigned number);
-        int       ShownBy(const playerState_t& ps) const;
         bool      IsTeamKill(int killer, int victim) const;
         int       NameId(const std::string& name);
 
@@ -512,22 +511,20 @@ Snapshot *DemoReader::FindSnapshot(unsigned number)
     return snapshot.valid && snapshot.messageNum == number ? &snapshot : nullptr;
 }
 
-int DemoReader::ShownBy(const playerState_t& ps) const
+int Demo_Shown(const playerState_t& ps, int recorder)
 {
-    const int flags = CPT_NormalizePlayerStateFlags(ps.net_pm_flags);
+    const int  flags    = CPT_NormalizePlayerStateFlags(ps.net_pm_flags);
+    const bool isCamera = flags & PMF_CAMERA_VIEW;
+    const int  followed = IsClient(ps.stats[STAT_INFOCLIENT]) ? ps.stats[STAT_INFOCLIENT] : -1;
 
-    if (flags & PMF_CAMERA_VIEW) {
-        return IsClient(ps.stats[STAT_INFOCLIENT]) ? ps.stats[STAT_INFOCLIENT] : -1;
-    }
-    if (flags & PMF_SPECTATING) {
-        // Reloaded server-side first-person follow (SVF_VIEWCLIENT); stock servers can leave unspawned spectators at 0
-        if (ps.clientNum != clientNum && IsClient(ps.clientNum) && ps.clientNum == ps.stats[STAT_INFOCLIENT]) {
-            return ps.clientNum;
-        }
-        return -1;
+    if (!(flags & PMF_SPECTATING)) {
+        // a turret's camera is their own view, any other is the level's
+        return isCamera && !(flags & PMF_TURRET) ? -1 : recorder;
     }
 
-    return clientNum;
+    // from behind them, or their own view, which Reloaded servers send under their number (SVF_VIEWCLIENT); stock ones
+    // can leave an unspawned spectator's at 0
+    return isCamera || (ps.clientNum != recorder && ps.clientNum == followed) ? followed : -1;
 }
 
 void DemoReader::AdvanceTime(int serverTime)
@@ -575,7 +572,7 @@ bool DemoReader::ReadSnapshot(msg_t *msg)
 
     AdvanceTime(serverTime);
     next.time  = now;
-    next.shown = ShownBy(next.ps);
+    next.shown = Demo_Shown(next.ps, clientNum);
 
     if (started) {
         TellPending();
@@ -636,8 +633,7 @@ void DemoReader::ReadChanges()
 
     if (!last || last->shown != next.shown) {
         const int  shown    = next.shown;
-        const bool followed = shown >= 0
-            && (CPT_NormalizePlayerStateFlags(next.ps.net_pm_flags) & (PMF_CAMERA_VIEW | PMF_SPECTATING)) != 0;
+        const bool followed = shown >= 0 && CPT_NormalizePlayerStateFlags(next.ps.net_pm_flags) & PMF_SPECTATING;
 
         index.watches.push_back({
             now, {shown, NameId(roster.Identity(shown, roster.Name(shown)))},

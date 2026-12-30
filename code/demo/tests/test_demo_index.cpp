@@ -262,6 +262,25 @@ static void TestWatches()
     CHECK(index.watches[3].followed);
 }
 
+// a turret's camera is the view of who is on it, any other isn't
+static void TestCameras()
+{
+    DemoWriter demo = Match();
+
+    demo.ps.net_pm_flags           = CPT_DenormalizePlayerStateFlags(PMF_CAMERA_VIEW | PMF_TURRET);
+    demo.ps.stats[STAT_INFOCLIENT] = -1;
+    demo.WriteSnapshots(10);
+    CHECK_EQUAL(Index(demo.data).watches.size(), 1u);
+    demo.ps.net_pm_flags           = CPT_DenormalizePlayerStateFlags(PMF_CAMERA_VIEW | PMF_INTERMISSION);
+    demo.ps.stats[STAT_INFOCLIENT] = MATE; // whom they last looked at
+    demo.WriteSnapshots(10);
+
+    const DemoIndex index = Index(demo.data);
+    CHECK_EQUAL(index.watches.size(), 2u);
+    CHECK(!index.watches[0].followed);
+    CHECK_EQUAL(Name(index, index.watches[1].player), "/-1");
+}
+
 static void TestShots()
 {
     DemoWriter   demo  = Match();
@@ -488,6 +507,7 @@ int main(int argc, char **argv)
     TestLevelsAndRounds();
     TestRules();
     TestWatches();
+    TestCameras();
     TestShots();
     TestBackgroundScopeAndLadderAim();
     TestFrames();
