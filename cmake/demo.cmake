@@ -6,13 +6,13 @@ include(utils/set_output_dirs)
 set(DEMO_SOURCES
     ${SOURCE_DIR}/demo/demo_index.cpp
     ${SOURCE_DIR}/demo/demo_obituary.cpp
-    ${SOURCE_DIR}/demo/demo_plan.cpp
     ${SOURCE_DIR}/demo/demo_roster.cpp
 )
 
-# The same with the message code it needs, for programs without the game
+# The same, which frags and clips to show, and the message code it needs, for programs without the game
 add_library(demo STATIC EXCLUDE_FROM_ALL
     ${DEMO_SOURCES}
+    ${SOURCE_DIR}/demo/demo_plan.cpp
     ${SOURCE_DIR}/demo/demo_standalone.cpp
     ${SOURCE_DIR}/qcommon/msg.cpp
     ${SOURCE_DIR}/qcommon/huffman.cpp
