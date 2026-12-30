@@ -6,13 +6,8 @@ on:
       - "replay-v*"
   workflow_dispatch:
     inputs:
-      version:
-        description: "Release version (e.g. 1.0.0)"
-        required: true
-        default: "1.0.0"
-        type: string
       publish:
-        description: "Publish a GitHub Release for replay-v<version>"
+        description: "Publish a GitHub Release for the version in replay/__init__.py"
         required: false
         default: false
         type: boolean
@@ -21,7 +16,26 @@ permissions:
   contents: write
 
 jobs:
+  version:
+    name: "Read the version"
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - id: read
+      run: |
+        VERSION=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' replay/__init__.py)
+        if [ -z "$VERSION" ] || { [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "replay-v$VERSION" ]; }; then
+          echo "replay/__init__.py has version '$VERSION', which isn't that of $GITHUB_REF_NAME" >&2
+          exit 1
+        fi
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
   build-engine:
+    needs: [version]
     uses: ./.github/workflows/shared-build.yml
     with:
       environment: "testing"
@@ -29,7 +43,9 @@ jobs:
   package-windows:
     name: "Package Windows installer & portable zip"
     runs-on: windows-2025
-    needs: [build-engine]
+    needs: [version, build-engine]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
 
     steps:
     - uses: actions/checkout@v4
@@ -38,17 +54,6 @@ jobs:
       with:
         name: out-windows-x64
         path: engine-out
-
-    - name: Resolve version
-      run: |
-        if ("${{ github.ref_type }}" -eq "tag") {
-          if ("${{ github.ref_name }}" -notmatch "^replay-v(.+)$") { throw "Unexpected tag: ${{ github.ref_name }}" }
-          $ver = $Matches[1]
-        } else {
-          $ver = "${{ inputs.version }}"
-        }
-        echo "VERSION=$ver" >> $env:GITHUB_ENV
-        Write-Host "Packaging Windows release version $ver"
 
     - uses: actions/setup-python@v5
       with:
@@ -62,7 +67,8 @@ jobs:
     - name: Download FFmpeg (Windows x64 GPL)
       run: |
         $ProgressPreference = 'SilentlyContinue'
-        Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile "ffmpeg-win64.zip"
+        Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-N-129410-g7deb6639f9-win64-gpl.zip" -OutFile "ffmpeg-win64.zip"
+        if ((Get-FileHash "ffmpeg-win64.zip").Hash -ne "18fbb8bf7aea6afd9defd850778e71f5944131b7cab49f5e32931fe8826a3822") { throw "ffmpeg-win64.zip isn't the one expected" }
         Expand-Archive -Path "ffmpeg-win64.zip" -DestinationPath "ffmpeg-tmp" -Force
         $ff = Get-ChildItem -Path "ffmpeg-tmp" -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
         if (-not $ff) { throw "ffmpeg.exe not found in archive" }
@@ -119,7 +125,9 @@ jobs:
   package-linux:
     name: "Package Linux AppImage & tar.gz"
     runs-on: ubuntu-22.04
-    needs: [build-engine]
+    needs: [version, build-engine]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
 
     steps:
     - uses: actions/checkout@v4
@@ -128,16 +136,6 @@ jobs:
       with:
         name: out-linux-amd64
         path: engine-out
-
-    - name: Resolve version
-      run: |
-        if [ "${{ github.ref_type }}" = "tag" ]; then
-          VER="${GITHUB_REF_NAME#replay-v}"
-        else
-          VER="${{ inputs.version }}"
-        fi
-        echo "VERSION=$VER" >> "$GITHUB_ENV"
-        echo "Packaging Linux release version $VER"
 
     - name: Install Qt6 runtime libraries for bundling
       run: |
@@ -158,7 +156,8 @@ jobs:
 
     - name: Download FFmpeg (Linux x64 GPL)
       run: |
-        curl -fL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz" -o ffmpeg-linux64.tar.xz
+        curl -fL "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-N-129410-g7deb6639f9-linux64-gpl.tar.xz" -o ffmpeg-linux64.tar.xz
+        echo "d6f0959892078e58b7e1c7f90c00a8385c69bbcbfbce7a26f53892523ab972d7  ffmpeg-linux64.tar.xz" | sha256sum -c
         mkdir -p ffmpeg-tmp
         tar -xf ffmpeg-linux64.tar.xz -C ffmpeg-tmp
         FF=$(find ffmpeg-tmp -type f -name ffmpeg | head -n 1)
@@ -207,7 +206,8 @@ jobs:
         install -m 644 launcher/assets/app-icon-128.png AppDir/mohdemo-replay.png
         ln -sf mohdemo-replay.png AppDir/.DirIcon
 
-        curl -fL "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" -o appimagetool.AppImage
+        curl -fL "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage" -o appimagetool.AppImage
+        echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool.AppImage" | sha256sum -c
         chmod +x appimagetool.AppImage
         APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 ./appimagetool.AppImage --no-appstream \
           AppDir "release-out/MoH-Demo-Replay-${VERSION}-linux-x64.AppImage"
@@ -229,7 +229,7 @@ jobs:
   release:
     name: "Publish GitHub Release"
     runs-on: ubuntu-24.04
-    needs: [package-windows, package-linux]
+    needs: [version, package-windows, package-linux]
     if: github.ref_type == 'tag' || inputs.publish == true
 
     steps:
@@ -249,17 +249,11 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
+        VERSION: ${{ needs.version.outputs.version }}
+        TAG: replay-v${{ needs.version.outputs.version }}
       run: |
         set -euo pipefail
-        if [ "${{ github.ref_type }}" = "tag" ]; then
-          TAG="$GITHUB_REF_NAME"
-          VERSION="${TAG#replay-v}"
-        else
-          VERSION="${{ inputs.version }}"
-          TAG="replay-v${VERSION}"
-        fi
-
-        (cd dist && sha256sum *) > dist/SHA256SUMS.txt
+        (cd dist && sha256sum *) > SHA256SUMS.txt
 
         {
           echo "## MoH Demo Replay $VERSION"
@@ -284,7 +278,6 @@ jobs:
           echo "|---|---|---|"
           for f in dist/*; do
             name=$(basename "$f")
-            [ "$name" = "SHA256SUMS.txt" ] && continue
             size=$(du -h "$f" | cut -f1)
             hash=$(sha256sum "$f" | cut -d' ' -f1)
             echo "| \`$name\` | $size | \`$hash\` |"
@@ -296,8 +289,8 @@ jobs:
         cat notes.md >> "$GITHUB_STEP_SUMMARY"
 
         if gh release view "$TAG" >/dev/null 2>&1; then
-          gh release upload "$TAG" dist/* --clobber
+          gh release upload "$TAG" dist/* SHA256SUMS.txt # fails rather than replace a file
           gh release edit "$TAG" --title "MoH Demo Replay $VERSION" --notes-file notes.md
         else
-          gh release create "$TAG" --title "MoH Demo Replay $VERSION" --notes-file notes.md dist/*
+          gh release create "$TAG" --title "MoH Demo Replay $VERSION" --notes-file notes.md dist/* SHA256SUMS.txt
         fi
