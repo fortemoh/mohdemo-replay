@@ -80,6 +80,8 @@ class Job:
     tries: int = 0  # to record a part, for their names
     done: int = 0  # clips recorded, or left out
     resume_at: int = 0  # where the next clip goes on from, when it was paused in it
+    demos_folder: str = ""  # the demos folder it was planned from
+    filters: list[str] = field(default_factory=list)  # Filter.fields() it was planned with
 
     @property
     def left_out(self) -> list[Clip]:
@@ -138,15 +140,18 @@ def file_name(pattern: str, demo: str, start: int, player: str) -> str:
 
 
 def make_jobs(label: str, clips: list[Clip], choices: RecordChoices, look: Look, encoding: Encoding,
-              demo: str, player: str = "") -> list[Job]:
+              demo: str, player: str = "", demos_folder: str = "", filters: list[str] | None = None) -> list[Job]:
     """The video of clips, or its parts. demo and player name it."""
     parts = split(clips, choices.split_minutes * 60000) if choices.split else [[replace(clip) for clip in clips]]
     if choices.numbers:
         number([clip for part in parts for clip in part])
     name = os.path.join(choices.folder, file_name(choices.pattern, demo, clips[0].start, player))
+    kept_filters = list(filters or ())
     if len(parts) == 1:
-        return [Job(label, name + ".mp4", parts[0], replace(look), replace(encoding))]
-    return [Job(f"{label} (part {i} of {len(parts)})", f"{name} part {i}.mp4", part, replace(look), replace(encoding))
+        return [Job(label, name + ".mp4", parts[0], replace(look), replace(encoding),
+                    demos_folder=demos_folder, filters=list(kept_filters))]
+    return [Job(f"{label} (part {i} of {len(parts)})", f"{name} part {i}.mp4", part, replace(look), replace(encoding),
+                demos_folder=demos_folder, filters=list(kept_filters))
             for i, part in enumerate(parts, 1)]
 
 

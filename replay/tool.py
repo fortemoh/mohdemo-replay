@@ -43,6 +43,28 @@ class Filter:
                                                   ("short", "1" if self.short else "")) if value]
         return [f"{key}={value}" for key, value in pairs]
 
+    @classmethod
+    def from_fields(cls, fields: list[str]) -> "Filter":
+        """The inverse of fields()."""
+        chosen = cls()
+        lists = {"search": chosen.searches, "recorder": chosen.recorders, "killer": chosen.killers,
+                 "victim": chosen.victims, "weapon": chosen.weapons, "from": chosen.sources}
+        for entry in fields:
+            key, sep, value = entry.partition("=")
+            if not sep:
+                continue
+            if key in lists:
+                lists[key].append(value)
+            elif key == "rules":
+                chosen.rules = value
+            elif key == "level" and value == "obj/":
+                chosen.objective = True
+            elif key == "great":
+                chosen.great = value not in ("", "0", "false")
+            elif key == "short":
+                chosen.short = value not in ("", "0", "false")
+        return chosen
+
     def words(self) -> str:
         """"frags by pstn or Phil of Bob with sniper"."""
         text = "frags"

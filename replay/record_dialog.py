@@ -3,15 +3,16 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QRadioButton,
-    QSpinBox, QVBoxLayout, QWidget,
+    QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
+    QRadioButton, QSpinBox, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .gamefiles import player_skins, team_skins
-from .jobs import Job
+from .jobs import WEAPONS, Clip, Job
 from .settings import FOLLOWED_CAMERAS, RECORDER_CAMERAS, UNSHOWN_CAMERAS, VIEWMODELS, Settings
-from .text import about, count, parse_clock
+from .text import about, clock, count, demo_name, parse_clock
 from .widgets import PathField, Switch, choice, faint, heading, on_click, row
 
 VIEWMODEL_TIPS = {
@@ -39,17 +40,18 @@ class RecordDialog(QDialog):
         """change_video(then) opens the Video tab of Settings, then calls then."""
         super().__init__(parent)
         self.setWindowTitle("Edit video" if job else "Record a video")
-        self.setMinimumWidth(780)
+        self.setMinimumWidth(860 if job else 780)
         self._settings = settings
         self._job = job
         self.live = False
         self.record_now = False
+        self.reload_filters = False
         self.span = (0, 0)  # the stretch of time chosen, when it's a range
 
         left = self._job_info(job) if job else self._what(offer)
         columns = row(left, 28, self._look())
-        columns.setStretch(0, 1)
-        columns.setStretch(2, 1)
+        columns.setStretch(0, 3 if job else 1)
+        columns.setStretch(2, 2 if job else 1)
         tip = ("The video's file name (without .mp4)" if job else
                "{demo} (the demo's file name), {start}, {player} and {date} are replaced")
         self.pattern = QLineEdit(settings.record.pattern, toolTip=tip)
@@ -63,15 +65,16 @@ class RecordDialog(QDialog):
         video = row(heading("Video"), 6, summary, change)
         video.setStretchFactor(summary, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        buttons.addButton(on_click(QPushButton("Play live"), self._accept_live,
-                                   "Plays the video in the game, as it would be recorded, without recording it"),
-                          QDialogButtonBox.ButtonRole.ActionRole)
+        self.play_live_button = on_click(QPushButton("Play live"), self._accept_live,
+                                         "Plays the video in the game, as it would be recorded, without recording it")
+        buttons.addButton(self.play_live_button, QDialogButtonBox.ButtonRole.ActionRole)
         if job:
             self.save_button = buttons.addButton("Save", QDialogButtonBox.ButtonRole.AcceptRole)
             self.record_button = on_click(QPushButton("Save && Record"), self._accept_record,
                                           "Saves the changes and queues this video to record")
             buttons.addButton(self.record_button, QDialogButtonBox.ButtonRole.ActionRole)
             self.save_button.setDefault(True)
+            self._update_clip_count()
         else:
             record = buttons.addButton("Record", QDialogButtonBox.ButtonRole.AcceptRole)
             record.setDefault(True)
@@ -89,30 +92,117 @@ class RecordDialog(QDialog):
         box.addWidget(buttons)
 
     def _job_info(self, job: Job) -> QWidget:
-        """Read-only summary of an existing job's clips, plus clip numbering."""
+        """An existing job's clips (checkable to drop any), filter reload, and clip numbering."""
         choices = self._settings.record
         page = QWidget()
         box = QVBoxLayout(page)
         box.setContentsMargins(0, 0, 0, 0)
-        box.addWidget(heading("Video to edit"))
+        self.load_filters_button = on_click(
+            QPushButton("Load in filters…"), self._accept_reload_filters,
+            "Loads this video's filters and demos into the main window to change the frag selection and re-plan")
+        self.load_filters_button.setAutoDefault(False)
+        self.load_filters_button.setEnabled(bool(job.clips or job.filters or job.demos_folder))
+        box.addLayout(row(heading("Video to edit"), None, self.load_filters_button))
         box.addWidget(QLabel(job.label, wordWrap=True))
-        frags = sum(len(clip.frags) for clip in job.clips)
-        length = sum(clip.length for clip in job.clips)
-        details = [count(len(job.clips), "clip")]
-        if frags:
-            details.append(count(frags, "frag"))
-        details.append(about(length))
-        box.addWidget(faint(QLabel(", ".join(details), wordWrap=True)))
+        self._clip_summary = faint(QLabel(wordWrap=True))
+        box.addWidget(self._clip_summary)
         if job.parts:
             box.addWidget(faint(QLabel(
-                "Changing cameras, video settings or clip numbers restarts from clip 1.", wordWrap=True)))
-        box.addSpacing(12)
+                "Changing clips, cameras, video settings or clip numbers restarts from clip 1.", wordWrap=True)))
+
+        self.clip_filter = QLineEdit(placeholderText="Filter clips (demo, player, weapon…)", clearButtonEnabled=True)
+        self.clip_filter.textChanged.connect(self._filter_clips)
+        self.select_all_clips = on_click(QPushButton("All"), lambda: self._set_visible_clips(True),
+                                         "Check all matching clips")
+        self.select_none_clips = on_click(QPushButton("None"), lambda: self._set_visible_clips(False),
+                                          "Uncheck all matching clips")
+        for button in (self.select_all_clips, self.select_none_clips):
+            button.setAutoDefault(False)
+        box.addLayout(row(self.clip_filter, 6, self.select_all_clips, self.select_none_clips))
+
+        self.clips_list = QTreeWidget(rootIsDecorated=False, alternatingRowColors=True, uniformRowHeights=True)
+        self.clips_list.setHeaderLabels(["#", "Demo", "Time", "Frags"])
+        self.clips_list.setMinimumHeight(210)
+        header = self.clips_list.header()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        self.clips_list.setColumnWidth(1, 130)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        items: list[QTreeWidgetItem] = []
+        for index, clip in enumerate(job.clips, 1):
+            frags_text = "; ".join(
+                f"{frag.killer} → {frag.victim} ({WEAPONS.get(frag.weapon, frag.weapon)})" for frag in clip.frags)
+            name = demo_name(clip.demo)
+            span = f"{clock(clip.start)}–{clock(clip.end)}"
+            item = QTreeWidgetItem([str(clip.number or index), name, span, frags_text])
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(0, Qt.CheckState.Checked)
+            item.setData(0, Qt.ItemDataRole.UserRole, clip)
+            search_blob = (f"{index} {clip.number} {clip.demo} {span} {frags_text} "
+                           f"{'unspecced' if clip.client >= 0 else ''}").lower()
+            item.setData(0, Qt.ItemDataRole.UserRole + 1, search_blob)
+            tip_lines = [f"{clip.demo} ({span})"]
+            if clip.client >= 0:
+                tip_lines.append("Unspecced player")
+            tip_lines.extend(
+                f"{clock(frag.time)}  {frag.killer} → {frag.victim} ({WEAPONS.get(frag.weapon, frag.weapon)})"
+                for frag in clip.frags)
+            tip = "\n".join(tip_lines)
+            for col in range(4):
+                item.setToolTip(col, tip)
+            items.append(item)
+        self.clips_list.addTopLevelItems(items)
+        self.clips_list.itemChanged.connect(lambda: self._update_clip_count())
+        box.addWidget(self.clips_list, 1)
+
         self.numbers = QCheckBox("Number the clips", checked=choices.numbers, toolTip=(
             "A number on each clip of the video, and next to it the list of the clips with their frags, a .csv of the "
             "same name"))
         box.addWidget(self.numbers)
-        box.addStretch(1)
         return page
+
+    def selected_clips(self) -> list[Clip]:
+        """The clips left checked in Edit video mode, in their order."""
+        if not self._job:
+            return []
+        return [self.clips_list.topLevelItem(i).data(0, Qt.ItemDataRole.UserRole)
+                for i in range(self.clips_list.topLevelItemCount())
+                if self.clips_list.topLevelItem(i).checkState(0) == Qt.CheckState.Checked]
+
+    def _filter_clips(self, text: str) -> None:
+        words = text.lower().split()
+        for i in range(self.clips_list.topLevelItemCount()):
+            item = self.clips_list.topLevelItem(i)
+            blob = item.data(0, Qt.ItemDataRole.UserRole + 1) or ""
+            item.setHidden(bool(words) and not all(word in blob for word in words))
+
+    def _set_visible_clips(self, checked: bool) -> None:
+        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        self.clips_list.blockSignals(True)
+        try:
+            for i in range(self.clips_list.topLevelItemCount()):
+                item = self.clips_list.topLevelItem(i)
+                if not item.isHidden():
+                    item.setCheckState(0, state)
+        finally:
+            self.clips_list.blockSignals(False)
+        self._update_clip_count()
+
+    def _update_clip_count(self) -> None:
+        chosen, total = self.selected_clips(), len(self._job.clips)
+        frags = sum(len(clip.frags) for clip in chosen)
+        length = sum(clip.length for clip in chosen)
+        clips_text = count(total, "clip") if len(chosen) == total else f"{len(chosen):,} of {count(total, 'clip')}"
+        details = [clips_text]
+        if frags:
+            details.append(count(frags, "frag"))
+        if chosen:
+            details.append(about(length))
+        self._clip_summary.setText(", ".join(details))
+        has_clips = bool(chosen)
+        for button in (self.save_button, self.record_button, self.play_live_button):
+            button.setEnabled(has_clips)
 
     def _what(self, offer: Offer) -> QWidget:
         """The choices that have something to record, the last one made chosen again."""
@@ -195,7 +285,16 @@ class RecordDialog(QDialog):
         self.record_now = True
         self.accept()
 
+    def _accept_reload_filters(self) -> None:
+        self.live = False
+        self.record_now = False
+        self.reload_filters = True
+        self.accept()
+
     def accept(self) -> None:
+        if self.reload_filters:
+            super().accept()
+            return
         settings = self._settings
         if not self._job:
             what = next(key for key, button in self.what.items() if button.isChecked())
@@ -211,6 +310,11 @@ class RecordDialog(QDialog):
                 split_minutes=self.minutes.value(), pattern=self.pattern.text(), folder=self.folder.path(),
                 join=self.join.isChecked())
         else:
+            if not self.selected_clips():
+                self.live = False
+                self.record_now = False
+                QMessageBox.warning(self, "Edit video", "Pick at least one clip to keep.")
+                return
             settings.record = replace(
                 settings.record, numbers=self.numbers.isChecked(), pattern=self.pattern.text(),
                 folder=self.folder.path())

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 from .jobs import WEAPONS
 from .settings import Settings
 from .tool import Filter, Listing
-from .widgets import TOGGLE_STYLE, NamesField, StayOpenMenu, choice, heading, icon, names_in, on_click, row
+from .widgets import TOGGLE_STYLE, NamesField, StayOpenMenu, choice, heading, icon, names_in, on_click, quoted, row
 
 WEAPON_TIPS = {"sniper": "Springfield and KAR98 sniper", "rifle": "M1 Garand and KAR98", "smg": "Thompson and MP40",
                "mg": "StG 44 and BAR, the game's machine guns", "pistol": "Colt 45, P38 and the silenced pistol",
@@ -108,6 +108,34 @@ class FilterBar(QWidget):
                       weapons=[weapon for weapon, action in self.weapons.items() if action.isChecked()],
                       sources=[source for source, button in self.sources.items() if button.isChecked()],
                       great=self.great.isChecked(), objective=self.objective.isChecked())
+
+    def set_filter(self, chosen: Filter, emit: bool = True) -> None:
+        """Restores all controls to chosen, emitting changed at most once."""
+        self._timer.stop()
+        widgets = (self.search, self.recorder, self.killer, self.victim, self.rules,
+                   self.short, self.great, self.objective, *self.weapons.values(), *self.sources.values())
+        for widget in widgets:
+            widget.blockSignals(True)
+        try:
+            self.search.setText(", ".join(quoted(word) for word in chosen.searches))
+            self.recorder.setText(", ".join(quoted(name) for name in chosen.recorders))
+            self.killer.setText(", ".join(quoted(name) for name in chosen.killers))
+            self.victim.setText(", ".join(quoted(name) for name in chosen.victims))
+            self.rules.setCurrentIndex(max(0, self.rules.findData(chosen.rules)))
+            self.short.setChecked(chosen.short)
+            self.great.setChecked(chosen.great)
+            self.objective.setChecked(chosen.objective)
+            for weapon, action in self.weapons.items():
+                action.setChecked(weapon in chosen.weapons)
+            for source, button in self.sources.items():
+                button.setChecked(source in chosen.sources)
+            self.weapon.setText(", ".join(WEAPONS[w] for w in WEAPONS if w in chosen.weapons) or "Any weapon")
+        finally:
+            for widget in widgets:
+                widget.blockSignals(False)
+        self._settings.rules, self._settings.short, self._settings.sources = chosen.rules, chosen.short, chosen.sources
+        if emit:
+            self.changed.emit()
 
     def show_names(self, listing: Listing) -> None:
         self.recorder.known = listing.recorders

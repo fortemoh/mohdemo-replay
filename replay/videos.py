@@ -7,7 +7,7 @@ from dataclasses import replace
 from PySide6.QtCore import QObject, Qt, Signal
 
 from . import store
-from .jobs import Job, Status, number
+from .jobs import Clip, Job, Status, number
 from .recorder import Recorder
 from .settings import Encoding, Look, Settings, config_path
 
@@ -76,14 +76,21 @@ class Videos(QObject):
         self.update()
 
     def edit(self, job: Job, output: str, look: Look, encoding: Encoding, numbers: bool,
-             record: bool = False) -> None:
-        """Reloads and updates a non-recording job's output, look, encoding, and clip numbering."""
-        if job.status == Status.RECORDING:
+             record: bool = False, clips: list[Clip] | None = None) -> None:
+        """Reloads and updates a non-recording job's clips, output, look, encoding, and clip numbering."""
+        if job.status == Status.RECORDING or (clips is not None and not clips):
             return
         had_numbers = any(clip.number for clip in job.clips)
-        restart = (look != job.look or encoding != job.encoding or numbers != had_numbers
+        clips_changed = False
+        if clips is not None:
+            def key(clip: Clip) -> tuple:
+                return (clip.demo, clip.start, clip.end, clip.view, clip.client)
+            clips_changed = [key(clip) for clip in clips] != [key(clip) for clip in job.clips]
+        restart = (clips_changed or look != job.look or encoding != job.encoding or numbers != had_numbers
                    or job.status in (Status.DONE, Status.CANCELED, Status.FAILED))
         job.output, job.look, job.encoding = output, replace(look), replace(encoding)
+        if clips_changed:
+            job.clips = [replace(clip, frags=list(clip.frags), skipped="") for clip in clips]
         if numbers:
             number(job.clips)
         else:

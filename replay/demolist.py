@@ -109,6 +109,29 @@ class DemoList(QTreeWidget):
             self._folder(posixpath.dirname(folder)).addChild(item)
         return self._folders[folder]
 
+    def select_paths(self, paths: set[str]) -> int:
+        """Selects the listed demos in paths, expanding their folders. Returns how many matched."""
+        self.blockSignals(True)
+        self.clearSelection()
+        first, matched = None, 0
+        for path in paths:
+            item = self._items.get(path)
+            if not item:
+                continue
+            parent = item.parent()
+            while parent:
+                self._folded.discard(parent.data(0, DEMO + 1))
+                parent.setExpanded(True)
+                parent = parent.parent()
+            item.setSelected(True)
+            first = first or item
+            matched += 1
+        self.blockSignals(False)
+        if first:
+            self.scrollToItem(first)
+        self.itemSelectionChanged.emit()
+        return matched
+
     def picked(self) -> list[Demo]:
         """The demos selected, or in the folders selected, else all, in their order here."""
         def demos_in(item: QTreeWidgetItem, whole: bool) -> list[Demo]:

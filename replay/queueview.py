@@ -36,6 +36,7 @@ def status_tip(job: Job) -> str:
 class QueueView(QWidget):
     live_wanted = Signal(list)
     edit_wanted = Signal(object)
+    filters_wanted = Signal(object)
 
     def __init__(self, videos: Videos, settings: Settings):
         super().__init__()
@@ -53,7 +54,7 @@ class QueueView(QWidget):
         pixmaps = QStyle.StandardPixmap
         self.hold = on_click(QPushButton(), self._hold)
         self.edit = on_click(QPushButton("Edit…"), self._edit,
-                             "Reload this video's cameras, encoding, output file or clip numbers to modify it")
+                             "Edit this video's clips, cameras, encoding, output file or clip numbers")
         up = on_click(QToolButton(), lambda: videos.move(self.picked(), -1), "Records the videos selected sooner")
         up.setIcon(icon("go-up", pixmaps.SP_ArrowUp))
         down = on_click(QToolButton(), lambda: videos.move(self.picked(), 1), "Records the videos selected later")
@@ -65,6 +66,9 @@ class QueueView(QWidget):
         more = QToolButton(text="More", popupMode=QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(more)
         menu.setToolTipsVisible(True)
+        self.load_filters_action = menu.addAction("Load filters", self._load_filters)
+        self.load_filters_action.setToolTip(
+            "Loads this video's filters and demos into the main window to change the frag selection")
         menu.addAction("Record again", lambda: videos.record_again(self.picked())).setToolTip(
             "Records those selected that are done once more, with the game as it is now, into new videos")
         menu.addAction("Play live", self._play_live).setToolTip(
@@ -127,6 +131,7 @@ class QueueView(QWidget):
                              if resumes else "Holds the videos selected; the one recording keeps what's recorded")
         self.hold.setEnabled(resumes or any(job.status in (Status.WAITING, Status.RECORDING) for job in picked))
         self.edit.setEnabled(len(picked) == 1 and picked[0].status != Status.RECORDING)
+        self.load_filters_action.setEnabled(len(picked) == 1)
 
     def _hold(self) -> None:
         (self._videos.resume if self._resumes() else self._videos.pause)(self.picked())
@@ -135,6 +140,11 @@ class QueueView(QWidget):
         picked = self.picked()
         if len(picked) == 1 and picked[0].status != Status.RECORDING:
             self.edit_wanted.emit(picked[0])
+
+    def _load_filters(self) -> None:
+        picked = self.picked()
+        if len(picked) == 1:
+            self.filters_wanted.emit(picked[0])
 
     def _play_live(self) -> None:
         if self.picked():

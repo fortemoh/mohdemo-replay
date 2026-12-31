@@ -6,6 +6,7 @@ import unittest
 
 from replay.jobs import Clip, Job, Status
 from replay.settings import Encoding, Look, config_path
+from replay.tool import Filter
 from replay.videos import Videos
 
 from .support import Case
@@ -178,6 +179,34 @@ class VideosTest(Case):
         # editing a finished job with Save resets it to paused without auto-starting
         self.videos.edit(job, self.path("videos", "v2.mp4"), Look(), new_enc, numbers=False, record=False)
         self.assertEqual((job.status, job.video, job.clips[0].number), (PAUSED, "", 0))
+
+    def test_edit_clips_and_filter_roundtrip(self):
+        chosen = Filter(searches=["bridge", "a, b"], recorders=["pstn"], rules="default", short=True,
+                        killers=["mrcl", "youssef"], victims=["Bob"], weapons=["sniper", "smg"],
+                        sources=["recorder", "followed", "unshown"], great=True, objective=True)
+        self.assertEqual(Filter.from_fields(chosen.fields()), chosen)
+
+        self.setenv(FAKE_GAME="still")
+        demo = self.path("demos", "a.dm3")
+        job = self.job(Clip(demo, 0, 9000), Clip(demo, 10_000, 12_000), name="multi")
+        self.videos.add([job])
+        self.wait(lambda: self.videos._recorder._game.state.frames == 180, self.videos.progress)
+        self.videos.pause([job])
+        self.rest()
+        self.assertEqual((job.status, len(job.parts)), (PAUSED, 1))
+
+        # passing the same clips keeps already-recorded parts; passing empty clips is ignored
+        self.videos.edit(job, job.output, job.look, job.encoding, numbers=False, record=False, clips=list(job.clips))
+        self.assertEqual((len(job.clips), len(job.parts)), (2, 1))
+        self.videos.edit(job, job.output, job.look, job.encoding, numbers=False, record=False, clips=[])
+        self.assertEqual(len(job.clips), 2)
+
+        # dropping clip 0 discards stale parts, renumbers remaining clip, and records only clip 1
+        os.environ["FAKE_GAME"] = ""
+        self.videos.edit(job, job.output, job.look, job.encoding, numbers=True, record=True, clips=[job.clips[1]])
+        self.rest()
+        self.assertEqual((job.status, len(job.clips), job.clips[0].number), (DONE, 1, 1))
+        self.assertEqual([piece[1:3] for piece in self.video(job.video)["played"]], [[10_000, 12_000]])
 
 
 if __name__ == "__main__":

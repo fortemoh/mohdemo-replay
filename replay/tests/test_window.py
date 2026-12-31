@@ -17,7 +17,7 @@ from replay.jobs import Clip, Status
 from replay.record_dialog import RecordDialog
 from replay.settings import Look, load_settings
 from replay.settings_dialog import SettingsDialog
-from replay.tool import Demo
+from replay.tool import Demo, Filter
 from replay.window import Window
 
 from .support import Case, app
@@ -154,6 +154,8 @@ class WindowTest(Case):
         self.done()
         job, = window.videos.jobs
         self.assertEqual((job.status, job.label), (Status.DONE, "2 demos, frags by pstn"))
+        self.assertEqual((job.demos_folder, Filter.from_fields(job.filters)),
+                         (self.settings.demos, Filter(killers=["pstn"])))
         self.assertEqual([os.path.basename(clip.demo) for clip in job.clips], ["b.dm3", "a.dm3"])  # as listed
         self.assertEqual(job.video, self.path("videos", "pstn 2 demos.mp4"))
         self.assertEqual([piece[1:] for piece in self.video(job.video)["played"]],
@@ -311,6 +313,103 @@ class WindowTest(Case):
         self.done()
         self.assertEqual((job.status, os.path.basename(job.video)), (Status.DONE, "edited.mp4"))
         self.assertEqual(self.video(job.video)["played"][0][5], 1)
+
+    def test_edits_clips_in_a_job(self):
+        window = self.open()
+        window.demos.topLevelItem(1).setSelected(True)  # a.dm3 (3 frags: pstn sniper, Mako smg x2)
+        window.record.click()
+        self.dialog(RecordDialog).accept()
+        self.done()
+        job, = window.videos.jobs
+        self.assertEqual(len(job.clips), 3)
+
+        panel = window.queue
+        panel._items[job].setSelected(True)
+        panel.edit.click()
+        dialog = self.dialog(RecordDialog)
+        self.assertEqual(dialog.clips_list.topLevelItemCount(), 3)
+
+        # filter to Mako clips and uncheck only those visible rows
+        dialog.clip_filter.setText("mako")
+        hidden = [dialog.clips_list.topLevelItem(i).isHidden() for i in range(3)]
+        self.assertEqual(hidden, [True, False, False])
+        dialog.select_none_clips.click()
+        self.assertEqual(len(dialog.selected_clips()), 1)
+        self.assertTrue(dialog.save_button.isEnabled())
+
+        # unchecking all clips disables Save, Save & Record, and Play live
+        dialog.clip_filter.clear()
+        dialog.select_none_clips.click()
+        self.assertFalse(dialog.save_button.isEnabled())
+        self.assertFalse(dialog.record_button.isEnabled())
+        self.assertFalse(dialog.play_live_button.isEnabled())
+
+        # keep clip 0 (pstn) and clip 2 (Mako followed) and Save & Record
+        dialog.clips_list.topLevelItem(0).setCheckState(0, Qt.CheckState.Checked)
+        dialog.clips_list.topLevelItem(2).setCheckState(0, Qt.CheckState.Checked)
+        self.assertIn("2 of 3 clips", dialog._clip_summary.text())
+        dialog.record_button.click()
+        self.done()
+        self.assertEqual((job.status, len(job.clips)), (Status.DONE, 2))
+        self.assertEqual([piece[1:3] for piece in self.video(job.video)["played"]],
+                         [[18_000, 22_000], [88_000, 92_000]])
+
+    def test_loads_job_filters_and_demo_selection(self):
+        window = self.open()
+        filters = window.filters
+        filters.killer.setText("pstn")
+        filters.objective.setChecked(True)
+        filters.short.setChecked(True)
+        filters.weapons["sniper"].setChecked(True)
+        self.lists("b")
+        window.record.click()
+        self.dialog(RecordDialog).accept()
+        self.done()
+        obj_job = window.videos.jobs[0]
+
+        # second job: subset of demos (select only in/b while both b and a match killer=pstn)
+        filters.objective.setChecked(False)
+        filters.short.setChecked(False)
+        filters.weapons["sniper"].setChecked(False)
+        self.lists("b", "a")
+        window.demos.select_paths({"in/b.dm3"})
+        window.record.click()
+        self.dialog(RecordDialog).accept()
+        self.wait(lambda: len(window.videos.jobs) == 2 and not window.videos.running, window.videos.changed)
+        subset_job = window.videos.jobs[1]
+
+        # change filters away completely
+        filters.killer.setText("mako")
+        self.lists("a")
+
+        # 1) Load in filters… from Edit dialog restores full FilterBar state
+        panel = window.queue
+        panel.list.clearSelection()
+        panel._items[obj_job].setSelected(True)
+        panel.edit.click()
+        dialog = self.dialog(RecordDialog)
+        dialog.load_filters_button.click()
+        self.lists("b")
+        self.assertEqual(filters.filter(), Filter(short=True, killers=["pstn"], weapons=["sniper"], objective=True))
+        self.assertEqual([demo.path for demo in window.demos.picked()], ["in/b.dm3"])
+        self.assertEqual(window.demos.selectedItems(), [])  # all listed demos matched, so selection stays clear
+
+        # 2) More -> Load filters on subset job from another folder switches folder, restores filter, and selects in/b
+        other = self.path("other_demos")
+        os.makedirs(other)
+        orig_demos = window.settings.demos
+        window.settings.demos = other
+        window.open_folder()
+        self.lists()
+        panel.list.clearSelection()
+        panel._items[subset_job].setSelected(True)
+        panel.load_filters_action.trigger()
+        self.lists("b", "a")
+        self.wait(lambda: [demo.path for demo in window.demos.picked()] == ["in/b.dm3"],
+                  window.demos.itemSelectionChanged)
+        self.assertEqual(window.settings.demos, orig_demos)
+        self.assertEqual(filters.filter(), Filter(killers=["pstn"]))
+        self.assertEqual([demo.path for demo in window.demos.picked()], ["in/b.dm3"])
 
 
 class Sorting(unittest.TestCase):
